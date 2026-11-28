@@ -48,7 +48,7 @@ entry() is
             dx = -dx
         fi
 
-        Tasks.Thread.sleep(delay)
+        System.Threading.Thread.sleep(delay)
     od
 
     write_line("done")
