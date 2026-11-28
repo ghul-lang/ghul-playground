@@ -2207,10 +2207,10 @@ chrome.on('error', e => {
         let wasmMarkers = '[]';
         for (let i = 0; i < 120; i++) {
             wasmMarkers = await markerText();
-            if (wasmMarkers.includes('Environment')) break;
+            if (wasmMarkers.includes("'System'")) break;
             await sleep(500);
         }
-        check('switched back, the editor reports the API wasm lacks', wasmMarkers.includes('Environment'), wasmMarkers);
+        check('switched back, the editor reports the API wasm lacks', wasmMarkers.includes("'System'"), wasmMarkers);
 
         // The compiled-code tab follows the target: on wasm it is the module's
         // WAT, the program's own functions first, with the rest a click away.
