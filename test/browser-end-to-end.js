@@ -290,7 +290,7 @@ chrome.on('error', e => {
     await ev(`(() => {
         monaco.editor.getModels()[0].setValue(
             'use IO.Std.write_line;\\n\\nentry() is\\n    write_line("before the wait");\\n'
-            + '    Tasks.Thread.sleep(Time.TimeSpan.from_milliseconds(4000L));\\n'
+            + '    System.Threading.Thread.sleep(Time.TimeSpan.from_milliseconds(4000L));\\n'
             + '    write_line("after the wait");\\nsi\\n');
         return true;
     })()`);
@@ -414,7 +414,7 @@ chrome.on('error', e => {
 
     const thenBusy = [
         'use IO.Std.write_line;', 'use IO.Std.read_line;', '', 'entry() is',
-        '    let line = read_line();', '', '    Tasks.Thread.sleep(3000);', '',
+        '    let line = read_line();', '', '    System.Threading.Thread.sleep(3000);', '',
         '    write_line("read {line ?? "nothing"}");', 'si', ''
     ].join('\n');
 
@@ -1598,7 +1598,7 @@ chrome.on('error', e => {
             };
 
             await ev(`(() => { monaco.editor.getEditors()[0].setValue(${JSON.stringify(
-                'IO.Std.write_line("first"); Tasks.Thread.sleep(3000); IO.Std.write_line("second");')}); return true; })()`);
+                'IO.Std.write_line("first"); System.Threading.Thread.sleep(3000); IO.Std.write_line("second");')}); return true; })()`);
             await ev(`document.getElementById('run').click(); true`);
 
             let seenMidway = null;
@@ -1913,7 +1913,7 @@ chrome.on('error', e => {
             if (made) log(`making the noise picture said: ${made}`);
 
             await ev(`(() => { monaco.editor.getEditors()[0].setValue(${JSON.stringify(
-                'display(noise); Tasks.Thread.sleep(3000); IO.Std.write_line("after");')}); return true; })()`);
+                'display(noise); System.Threading.Thread.sleep(3000); IO.Std.write_line("after");')}); return true; })()`);
             await ev(`document.getElementById('run').click(); true`);
 
             let pendingPicture = null;
