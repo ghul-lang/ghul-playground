@@ -2318,6 +2318,83 @@ chrome.on('error', e => {
         }
         check('Stop ends a busy wasm program without reloading the page', stopped);
 
+        // A socket program compiles for wasm, and in a browser every
+        // connection is refused with the reason: a page cannot open one.
+        const connects = ['use IO.Std.write_line;', 'use Net;', '',
+            'entry() -> Concurrency.Future is',
+            '    let connected = await Tcp.connect(Endpoint(Address.LOOPBACK, 9));',
+            '    if let failed: Ghul.Result.ERROR[Tcp.Connection, Error] = connected then',
+            '        if let unsupported: Error.UNSUPPORTED = failed.error then',
+            '            write_line("refused: {unsupported.message}");',
+            '        else',
+            '            write_line("failed: {failed.error}");',
+            '        fi',
+            '    else',
+            '        write_line("connected");',
+            '    fi',
+            'si', ''].join('\n');
+
+        await ev(`monaco.editor.getModels()[0].setValue(${JSON.stringify(connects)}); true`);
+        await sleep(1000);
+
+        const connectsOn = await runFor('refused:');
+        const refused = await ev(`document.getElementById('output').innerText`);
+        check('a wasm program opening a connection is told a browser cannot',
+            connectsOn.endsWith('on WebAssembly')
+                && refused.includes('refused: a program running in a browser cannot open network connections'),
+            JSON.stringify({ ranOn: connectsOn, output: refused.trim() }));
+
+        // The mini-IDE as ghul.dev frames it runs a wasm program in a Worker
+        // too. The dev host isolates only its own root, so a frame of
+        // embed.html is checked below /playground/, where the stand-in for
+        // nginx isolates every page as ghul.dev does.
+        if (new URL(BASE).pathname === '/') {
+            log('skip  the framed mini-IDE: the dev host does not isolate embed.html');
+        } else {
+            const framed = await ev(`(async () => {
+                const pause = ms => new Promise(r => setTimeout(r, ms));
+                const messages = [];
+                window.addEventListener('message', e => {
+                    if (e.data?.channel === 'ghul-playground') messages.push(e.data);
+                });
+
+                const frame = document.createElement('iframe');
+                frame.style.cssText = 'width: 800px; height: 400px';
+                frame.src = new URL('embed.html', location.href).toString();
+                const loaded = new Promise(r => frame.addEventListener('load', r, { once: true }));
+                document.body.appendChild(frame);
+                await loaded;
+
+                const win = frame.contentWindow;
+                let workers = 0;
+                win.Worker = new Proxy(win.Worker, {
+                    construct(target, args) { workers++; return Reflect.construct(target, args); }
+                });
+
+                win.postMessage({ channel: 'ghul-playground', type: 'init', wasm: true,
+                    source: ${JSON.stringify(connects)} }, location.origin);
+
+                const target = () => messages.filter(m => m.type === 'targets').at(-1)?.target;
+                for (let i = 0; i < 240 && target() !== 'wasm'; i++) await pause(250);
+
+                const output = () => messages.filter(m => m.type === 'output').at(-1)?.text ?? '';
+                for (let attempt = 0; attempt < 3 && !output().includes('refused:'); attempt++) {
+                    win.postMessage({ channel: 'ghul-playground', type: 'run' }, location.origin);
+                    for (let i = 0; i < 120 && !output().includes('refused:'); i++) await pause(250);
+                }
+
+                frame.remove();
+
+                return JSON.stringify({ isolated: win.crossOriginIsolated, target: target(), workers, output: output().trim() });
+            })()`);
+
+            const f = JSON.parse(framed ?? '{}');
+            check('the framed mini-IDE runs a wasm program in a Worker, refused a connection as the page is',
+                f.isolated === true && f.target === 'wasm' && f.workers > 0
+                    && (f.output ?? '').includes('refused: a program running in a browser cannot open network connections'),
+                framed);
+        }
+
         // Something the wasm target cannot compile runs on .NET instead.
         const usesDecimal = ['use IO.Std.write_line;', '', 'entry() is',
             '    write_line("{1.5m + 2.25m}");', 'si', ''].join('\n');
@@ -2361,6 +2438,71 @@ chrome.on('error', e => {
         }
         check('choosing .NET runs on .NET', dotnetCost && dotnetCost.includes('on .NET'),
             JSON.stringify(dotnetCost));
+    }
+
+    // What a helper for host operations in a browser, such as fetch, relies
+    // on: a Worker nested in a program's Worker, which is made from a blob URL
+    // as wasm-run.js makes it, runs isolated and completes requests while the
+    // program's Worker waits in Atomics.wait. A Worker that is waiting never
+    // returns to its event loop, so the helper is started, and handed the
+    // ring, before the wait; requests then go through the ring, since a
+    // message posted by a waiting Worker is not delivered.
+    const nested = await ev(`(async () => {
+        if (!crossOriginIsolated) return JSON.stringify({ isolated: false });
+
+        const program = () => {
+            onmessage = e => {
+                const ring = new SharedArrayBuffer(32);
+                const cells = new Int32Array(ring);
+                const helper = new Worker(URL.createObjectURL(new Blob([\`
+                    onmessage = e => {
+                        const cells = new Int32Array(e.data.ring);
+                        cells[3] = self.crossOriginIsolated ? 1 : 0;
+                        postMessage('ready');
+                        const serve = async seen => {
+                            const w = Atomics.waitAsync(cells, 4, seen);
+                            if (w.async) await w.value;
+                            const n = Atomics.load(cells, 4);
+                            try { cells[1] = (await fetch(e.data.url)).status; } catch { cells[1] = -1; }
+                            Atomics.store(cells, 0, n);
+                            Atomics.notify(cells, 0);
+                            serve(n);
+                        };
+                        serve(0);
+                    };\`], { type: 'text/javascript' })));
+
+                helper.onmessage = () => {
+                    const answers = [];
+                    for (let n = 1; n <= 3; n++) {
+                        Atomics.store(cells, 4, n);
+                        Atomics.notify(cells, 4);
+                        while (Atomics.load(cells, 0) !== n) {
+                            if (Atomics.wait(cells, 0, Atomics.load(cells, 0), 5000) === 'timed-out') break;
+                        }
+                        answers.push(Atomics.load(cells, 0) === n ? cells[1] : 'timed out');
+                    }
+                    postMessage({ helperIsolated: cells[3] === 1, answers });
+                };
+
+                helper.postMessage({ ring, url: e.data.url });
+            };
+        };
+
+        const worker = new Worker(URL.createObjectURL(new Blob([\`(\${program.toString()})();\`], { type: 'text/javascript' })));
+        const answer = new Promise(resolve => { worker.onmessage = e => resolve(e.data); setTimeout(() => resolve({ timedOut: true }), 30000); });
+        worker.postMessage({ url: location.href });
+        const result = await answer;
+        worker.terminate();
+
+        return JSON.stringify({ isolated: true, ...result });
+    })()`);
+
+    const n = JSON.parse(nested ?? '{}');
+    if (!n.isolated) {
+        log('skip  a helper nested in a program\'s Worker: the page is not cross-origin isolated');
+    } else {
+        check('a helper nested in a program\'s Worker fetches while the program waits',
+            n.helperIsolated === true && JSON.stringify(n.answers) === '[200,200,200]', nested);
     }
 
     log(failures ? `${failures} failure(s)` : 'all checks passed');
