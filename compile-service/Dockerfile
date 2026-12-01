@@ -34,9 +34,9 @@ WORKDIR /home/playground
 # owned by this user, before the volume does.
 RUN mkdir -p /home/playground/results /home/playground/cells
 
-ARG GHUL_COMPILER_VERSION=89.4.3
-ARG GHUL_RUNTIME_VERSION=60.0.0
-ARG GHUL_RASTER_VERSION=1.1.13
+ARG GHUL_COMPILER_VERSION=90.3.0
+ARG GHUL_RUNTIME_VERSION=61.0.0
+ARG GHUL_RASTER_VERSION=1.1.14
 
 RUN dotnet tool install --tool-path /home/playground/tools \
         ghul.compiler --version "${GHUL_COMPILER_VERSION}" \
