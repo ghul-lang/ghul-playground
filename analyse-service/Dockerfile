@@ -36,7 +36,7 @@ WORKDIR /home/playground
 # and either service may be the first to mount it.
 RUN mkdir -p /home/playground/cells
 
-ARG GHUL_COMPILER_VERSION=92.0.3
+ARG GHUL_COMPILER_VERSION=93.0.1
 ARG GHUL_RUNTIME_VERSION=61.0.1
 ARG GHUL_RASTER_VERSION=1.1.14
 
