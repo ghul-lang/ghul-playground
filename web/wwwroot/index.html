@@ -880,7 +880,8 @@
       <p>
         A small fixed set of .NET reference assemblies rather than the whole
         framework: the core types, the console, collections, regular
-        expressions and tasks, plus the ghūl runtime and ghul.raster. Anything
+        expressions and tasks, plus the ghūl runtime, ghul.raster and
+        ghul.testing. Anything
         outside that set will not compile, so this is a narrower .NET than a
         real project has.
       </p>
@@ -895,6 +896,15 @@
         is here as well as the runtime, so a program can draw into an image and
         write a PNG. Call <code>show</code> on it and the picture appears over
         the editor, where you can save it.
+      </p>
+
+      <h3>Testing</h3>
+      <p>
+        <a href="https://github.com/ghul-lang/ghul-testing" target="_blank" rel="noopener">ghul.testing</a>
+        is here too. Mark functions with <code>@test()</code>, then call
+        <code>Testing.RUNNER.run(Testing.DISCOVERY.tests(), arguments)</code>
+        from <code>entry</code> to run them; on wasm, put <code>@@rtti()</code>
+        at the top of the program so the runner can find them.
       </p>
 
       <h3>Keeping what you write</h3>

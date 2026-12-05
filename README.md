@@ -109,6 +109,35 @@ program run under test or on a terminal does not wait between frames.
 Output also honours a carriage return, which goes back to the start of the
 line so that what follows writes over it, as a terminal does.
 
+## testing
+
+[`ghul.testing`](https://github.com/ghul-lang/ghul-testing) is on the reference
+list too, so a program can mark functions with `@test()` and have the library's
+runner find and run them, on .NET or wasm:
+
+```ghul
+@@rtti()
+use Testing
+
+class Checks is
+    init() is si
+
+    @test()
+    adds() is
+        assert 1 + 1 == 2
+    si
+si
+
+entry(arguments: string[]) -> int => RUNNER.run(DISCOVERY.tests(), arguments)
+```
+
+The runner prints its results as TAP. On wasm the runner finds the tests
+through reflection, which `@@rtti()` turns on; .NET has it anyway.
+
+For wasm, each optional library's sources are added to a compile only when the
+program names its namespace, `Raster` or `Testing`, and an analyser for wasm
+always carries them.
+
 ## opening and saving
 
 **File** opens a `.ghul` file from the reader's machine and saves back to it,

@@ -552,9 +552,10 @@ function isWasm(request) {
 
 // What a wasm analyser is started with: the target, and the library sources
 // named on its command line in place of reference assemblies, exactly as the
-// compile service compiles for wasm. The session outlives any one version of the program, so it carries raster
-// whether or not the program uses it yet.
-const wasmFlags = () => ['--target', 'wasm', ...(wasm.withRaster ?? wasm).args];
+// compile service compiles for wasm. The session outlives any one version of the
+// program, so it carries every optional library whether or not the program
+// uses it yet.
+const wasmFlags = () => ['--target', 'wasm', ...wasm.everything.args];
 
 // A browser cannot set headers on a WebSocket, so the token arrives as a
 // subprotocol rather than a query parameter, which keeps it out of access logs.

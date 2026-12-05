@@ -36,9 +36,10 @@ WORKDIR /home/playground
 # and either service may be the first to mount it.
 RUN mkdir -p /home/playground/cells
 
-ARG GHUL_COMPILER_VERSION=93.0.2
+ARG GHUL_COMPILER_VERSION=93.2.0
 ARG GHUL_RUNTIME_VERSION=61.1.0
 ARG GHUL_RASTER_VERSION=1.1.14
+ARG GHUL_TESTING_VERSION=0.7.0
 
 # Installing as a tool seeds the package cache, which is where the service
 # finds the compiler dll; it does not need to be on PATH, because each
@@ -48,33 +49,42 @@ RUN dotnet tool install --tool-path /home/playground/tools \
  && dotnet new classlib -o /tmp/runtime-probe \
  && dotnet add /tmp/runtime-probe package ghul.runtime --version "${GHUL_RUNTIME_VERSION}" \
  && dotnet add /tmp/runtime-probe package ghul.raster --version "${GHUL_RASTER_VERSION}" \
+ && dotnet add /tmp/runtime-probe package ghul.testing --version "${GHUL_TESTING_VERSION}" \
  && rm -rf /tmp/runtime-probe
 
 # The library sources an analyser for the wasm target reads in place of the
 # reference assemblies: ghul-runtime at the tag of the runtime package above,
 # the same the compile service builds wasm against.
-# ghul.raster's sources at the tag of the package above, for a wasm program
-# that draws. Fetched with retries, where ADD gives up on the first error.
+# ghul.raster's and ghul.testing's sources at the tags of the packages above,
+# for a wasm program that draws or runs its tests. Fetched with retries, where
+# ADD gives up on the first error.
 RUN curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/ghul-runtime.tar.gz \
         https://github.com/ghul-lang/ghul-runtime/archive/refs/tags/v${GHUL_RUNTIME_VERSION}.tar.gz \
  && curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/ghul-raster.tar.gz \
-        https://github.com/ghul-lang/ghul-raster/archive/refs/tags/v${GHUL_RASTER_VERSION}.tar.gz
+        https://github.com/ghul-lang/ghul-raster/archive/refs/tags/v${GHUL_RASTER_VERSION}.tar.gz \
+ && curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/ghul-testing.tar.gz \
+        https://github.com/ghul-lang/ghul-testing/archive/refs/tags/v${GHUL_TESTING_VERSION}.tar.gz
 
-RUN mkdir -p /home/playground/libraries/ghul-runtime /home/playground/libraries/ghul-raster \
+RUN mkdir -p /home/playground/libraries/ghul-runtime /home/playground/libraries/ghul-raster /home/playground/libraries/ghul-testing \
  && tar -xzf /tmp/ghul-runtime.tar.gz --strip-components=1 -C /home/playground/libraries/ghul-runtime \
  && tar -xzf /tmp/ghul-raster.tar.gz --strip-components=1 -C /home/playground/libraries/ghul-raster \
- && rm /tmp/ghul-runtime.tar.gz /tmp/ghul-raster.tar.gz \
+ && tar -xzf /tmp/ghul-testing.tar.gz --strip-components=1 -C /home/playground/libraries/ghul-testing \
+ && rm /tmp/ghul-runtime.tar.gz /tmp/ghul-raster.tar.gz /tmp/ghul-testing.tar.gz \
  && test -f /home/playground/libraries/ghul-runtime/ghul-project.json \
  && test -f /home/playground/libraries/ghul-runtime/ghul-core/host/loader.mjs \
- && test -d /home/playground/libraries/ghul-raster/src
+ && test -d /home/playground/libraries/ghul-raster/src \
+ && test -d /home/playground/libraries/ghul-testing/src
 
 ENV GHUL_COMPILER_DLL=/home/playground/tools/.store/ghul.compiler/${GHUL_COMPILER_VERSION}/ghul.compiler/${GHUL_COMPILER_VERSION}/tools/net10.0/any/ghul.dll \
     GHUL_RUNTIME_DLL=/home/playground/.nuget/packages/ghul.runtime/${GHUL_RUNTIME_VERSION}/lib/net10.0/ghul-runtime.dll \
     GHUL_RASTER_DLL=/home/playground/.nuget/packages/ghul.raster/${GHUL_RASTER_VERSION}/lib/net10.0/ghul-raster.dll \
+    GHUL_TESTING_DLL=/home/playground/.nuget/packages/ghul.testing/${GHUL_TESTING_VERSION}/lib/net10.0/ghul-testing.dll \
     GHUL_RUNTIME_SOURCE_DIR=/home/playground/libraries/ghul-runtime \
     GHUL_RUNTIME_SOURCE_VERSION=${GHUL_RUNTIME_VERSION} \
     GHUL_RASTER_SOURCE_DIR=/home/playground/libraries/ghul-raster \
-    GHUL_RASTER_SOURCE_VERSION=${GHUL_RASTER_VERSION}
+    GHUL_RASTER_SOURCE_VERSION=${GHUL_RASTER_VERSION} \
+    GHUL_TESTING_SOURCE_DIR=/home/playground/libraries/ghul-testing \
+    GHUL_TESTING_SOURCE_VERSION=${GHUL_TESTING_VERSION}
 
 COPY --chown=playground:playground shared /home/playground/service/shared
 COPY --chown=playground:playground analyse-service/*.js /home/playground/service/analyse-service/

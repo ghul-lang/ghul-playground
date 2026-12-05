@@ -6,12 +6,13 @@
 //   node scripts/bump-versions.js --compiler 52.2.1
 //   node scripts/bump-versions.js --runtime 18.0.1
 //   node scripts/bump-versions.js --raster 0.4.1
+//   node scripts/bump-versions.js --testing 0.7.0
 //   node scripts/bump-versions.js --compiler 52.2.1 --runtime 18.0.1
 //   node scripts/bump-versions.js --llvm 1.6.0
 //   node scripts/bump-versions.js --repl 9.4.2 --ilspy 11.1.0.9782 --language-server 1.33.2
 //   node scripts/bump-versions.js --latest
 //
-// The compiler, runtime and raster are checked against each other by
+// The compiler, runtime, raster and testing versions are checked by
 // check-versions.js; ghul-llvm, the ghul.repl package, ilspycmd and
 // the language server each have their own flag. `--latest` resolves every one
 // of them to its current release (nuget.org for the packages, the GitHub release for
@@ -100,30 +101,38 @@ function bumpCompiler(version) {
     console.log(`compiler: ${before} -> ${version}`);
 }
 
-// Only the web app references raster and only the images carry its version,
-// so this has fewer sites than the runtime rather than the same ones.
-function bumpRaster(version) {
+// Only the web app references an optional library such as raster or testing,
+// and only the images carry its version, so it has fewer sites than the
+// runtime rather than the same ones.
+//
+// - label: the name printed for it
+// - id: its package id
+// - arg: the image ARG holding its version
+function bumpLibrary(label, id, arg, version) {
     const project = 'web/web.csproj';
     const text = read(project);
-    const match = text.match(/Include="ghul\.raster"\s+Version="([^"]+)"/);
+    const quoted = id.replace(/\./g, '\\.');
+    const match = text.match(new RegExp(`Include="${quoted}"\\s+Version="([^"]+)"`));
 
     if (!match) {
-        throw new Error(`${project}: no ghul.raster PackageReference`);
+        throw new Error(`${project}: no ${id} PackageReference`);
     }
 
-    write(project, text.replace(/(Include="ghul\.raster"\s+Version=")[^"]+(")/, `$1${version}$2`));
+    write(project, text.replace(new RegExp(`(Include="${quoted}"\\s+Version=")[^"]+(")`), `$1${version}$2`));
+
+    const line = new RegExp(`^ARG ${arg}=.+$`, 'm');
 
     for (const image of ['compile-service/Dockerfile', 'analyse-service/Dockerfile']) {
         const text = read(image);
 
-        if (!/^ARG GHUL_RASTER_VERSION=.+$/m.test(text)) {
-            throw new Error(`${image}: no ARG GHUL_RASTER_VERSION line to update`);
+        if (!line.test(text)) {
+            throw new Error(`${image}: no ARG ${arg} line to update`);
         }
 
-        write(image, text.replace(/^ARG GHUL_RASTER_VERSION=.+$/m, `ARG GHUL_RASTER_VERSION=${version}`));
+        write(image, text.replace(line, `ARG ${arg}=${version}`));
     }
 
-    console.log(`raster: ${match[1]} -> ${version}`);
+    console.log(`${label}: ${match[1]} -> ${version}`);
 }
 
 function bumpRuntime(version) {
@@ -226,6 +235,7 @@ async function main() {
         compiler: flagValue('--compiler'),
         runtime: flagValue('--runtime'),
         raster: flagValue('--raster'),
+        testing: flagValue('--testing'),
         llvm: flagValue('--llvm'),
         repl: flagValue('--repl'),
         ilspy: flagValue('--ilspy'),
@@ -237,6 +247,7 @@ async function main() {
             compiler: () => latestPublished('ghul.compiler'),
             runtime: () => latestPublished('ghul.runtime'),
             raster: () => latestPublished('ghul.raster'),
+            testing: () => latestPublished('ghul.testing'),
             llvm: () => latestRelease('ghul-lang/ghul-llvm'),
             repl: () => latestPublished('ghul.repl'),
             ilspy: () => latestPublished('ilspycmd'),
@@ -260,6 +271,7 @@ async function main() {
         console.log(`compiler:        ${manifest.tools['ghul.compiler'].version}`);
         console.log(`runtime:         ${reference(web, 'ghul\\.runtime')}`);
         console.log(`raster:          ${reference(web, 'ghul\\.raster')}`);
+        console.log(`testing:         ${reference(web, 'ghul\\.testing')}`);
         console.log(`ghul-llvm:       ${arg(compile, 'GHUL_LLVM_VERSION')}`);
         console.log(`ghul.repl:       ${reference(runner, 'ghul\\.repl')}`);
         console.log(`ilspycmd:        ${arg(compile, 'ILSPYCMD_VERSION')}`);
@@ -270,7 +282,8 @@ async function main() {
 
     if (wanted.compiler) bumpCompiler(wanted.compiler);
     if (wanted.runtime) bumpRuntime(wanted.runtime);
-    if (wanted.raster) bumpRaster(wanted.raster);
+    if (wanted.raster) bumpLibrary('raster', 'ghul.raster', 'GHUL_RASTER_VERSION', wanted.raster);
+    if (wanted.testing) bumpLibrary('testing', 'ghul.testing', 'GHUL_TESTING_VERSION', wanted.testing);
     if (wanted.llvm) bumpLlvm(wanted.llvm);
     if (wanted.repl) bumpRepl(wanted.repl);
     if (wanted.ilspy) bumpIlspy(wanted.ilspy);

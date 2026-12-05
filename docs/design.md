@@ -209,8 +209,9 @@ and inlay hints off the input, since those would cover the prelude too.
 ## the reference set
 
 `REFERENCES` in `shared/toolchain.js` lists the framework assemblies user code
-can use, alongside the two ghūl ones: the runtime, and `ghul.raster` for
-drawing. Both are resolved to the exact assembly the web app ships, because
+can use, alongside the three ghūl ones: the runtime, `ghul.raster` for
+drawing, and `ghul.testing` for finding and running a program's tests. Each is
+resolved to the exact assembly the web app ships, because
 what a program is compiled against is what the browser binds it to. An assembly is on the list if what it offers runs in the browser. The
 list is not a security boundary: the server only compiles, so the list does not
 change what the server is exposed to.
@@ -289,7 +290,7 @@ rather than by Roslyn, so it is unaffected. When
 [ghul-lang/ghul#2709](https://github.com/ghul-lang/ghul/issues/2709) is fixed, the
 reflection can become a direct call.
 
-This is also why `web.csproj` can reference `ghul.runtime` and `ghul.raster`
-without trouble: nothing in the C# names a type from either. The browser binds
+This is also why `web.csproj` can reference `ghul.runtime`, `ghul.raster` and
+`ghul.testing` without trouble: nothing in the C# names a type from any of them. The browser binds
 the user's program against them at run time, where the recorded version is
 ignored.

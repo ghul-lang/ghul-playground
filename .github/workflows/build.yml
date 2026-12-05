@@ -76,8 +76,9 @@ jobs:
 
           runtime=$(pinned ghul.runtime)
           raster=$(pinned ghul.raster)
+          testing=$(pinned ghul.testing)
 
-          # The runtime and raster arrive through the web app's package
+          # The runtime, raster and testing arrive through the web app's package
           # references; the compiler is a tool, and `dotnet tool restore` has
           # already put it in the cache at the pinned version.
           dotnet restore web
@@ -85,8 +86,9 @@ jobs:
           compiler_dll="$HOME/.nuget/packages/ghul.compiler/$compiler/tools/net10.0/any/ghul.dll"
           runtime_dll="$HOME/.nuget/packages/ghul.runtime/$runtime/lib/net10.0/ghul-runtime.dll"
           raster_dll="$HOME/.nuget/packages/ghul.raster/$raster/lib/net10.0/ghul-raster.dll"
+          testing_dll="$HOME/.nuget/packages/ghul.testing/$testing/lib/net10.0/ghul-testing.dll"
 
-          for dll in "$compiler_dll" "$runtime_dll" "$raster_dll"; do
+          for dll in "$compiler_dll" "$runtime_dll" "$raster_dll" "$testing_dll"; do
               test -f "$dll" || { echo "missing: $dll" >&2; exit 1; }
           done
 
@@ -94,11 +96,13 @@ jobs:
               echo "compiler=$compiler_dll"
               echo "runtime=$runtime_dll"
               echo "raster=$raster_dll"
+              echo "testing=$testing_dll"
           } >> "$GITHUB_OUTPUT"
 
           echo "compiler $compiler"
           echo "runtime  $runtime"
           echo "raster   $raster"
+          echo "testing  $testing"
 
       - name: Install node dependencies and stage Monaco
         run: npm install
@@ -180,6 +184,7 @@ jobs:
           GHUL_COMPILER_DLL: ${{ steps.toolchain.outputs.compiler }}
           GHUL_RUNTIME_DLL: ${{ steps.toolchain.outputs.runtime }}
           GHUL_RASTER_DLL: ${{ steps.toolchain.outputs.raster }}
+          GHUL_TESTING_DLL: ${{ steps.toolchain.outputs.testing }}
         run: node test/cell-cache.js
 
       # The --target wasm path, with the library sources at the tags the image
@@ -189,14 +194,16 @@ jobs:
           GHUL_COMPILER_DLL: ${{ steps.toolchain.outputs.compiler }}
           GHUL_RUNTIME_DLL: ${{ steps.toolchain.outputs.runtime }}
           GHUL_RASTER_DLL: ${{ steps.toolchain.outputs.raster }}
+          GHUL_TESTING_DLL: ${{ steps.toolchain.outputs.testing }}
         run: |
           arg() { sed -n "s/^ARG $1=//p" compile-service/Dockerfile; }
 
           runtime=$(arg GHUL_RUNTIME_VERSION)
           raster=$(arg GHUL_RASTER_VERSION)
+          testing=$(arg GHUL_TESTING_VERSION)
           libraries="$RUNNER_TEMP/wasm-libraries"
 
-          mkdir -p "$libraries/ghul-runtime" "$libraries/ghul-raster"
+          mkdir -p "$libraries/ghul-runtime" "$libraries/ghul-raster" "$libraries/ghul-testing"
           # Each archive is downloaded to a file and then extracted, retried
           # where GitHub answers with an error, so a failed download fails
           # here and says so rather than handing tar an empty stream.
@@ -206,8 +213,12 @@ jobs:
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/ghul-raster.tar.gz" \
             "https://github.com/ghul-lang/ghul-raster/archive/refs/tags/v$raster.tar.gz"
           tar -xzf "$RUNNER_TEMP/ghul-raster.tar.gz" --strip-components=1 -C "$libraries/ghul-raster"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/ghul-testing.tar.gz" \
+            "https://github.com/ghul-lang/ghul-testing/archive/refs/tags/v$testing.tar.gz"
+          tar -xzf "$RUNNER_TEMP/ghul-testing.tar.gz" --strip-components=1 -C "$libraries/ghul-testing"
 
           export GHUL_RASTER_SOURCE_DIR="$libraries/ghul-raster" GHUL_RASTER_SOURCE_VERSION="$raster"
+          export GHUL_TESTING_SOURCE_DIR="$libraries/ghul-testing" GHUL_TESTING_SOURCE_VERSION="$testing"
 
           # The native compiler the image runs for wasm, from the same release
           # and checked the same way.
@@ -240,6 +251,7 @@ jobs:
           GHUL_COMPILER_DLL: ${{ steps.toolchain.outputs.compiler }}
           GHUL_RUNTIME_DLL: ${{ steps.toolchain.outputs.runtime }}
           GHUL_RASTER_DLL: ${{ steps.toolchain.outputs.raster }}
+          GHUL_TESTING_DLL: ${{ steps.toolchain.outputs.testing }}
         run: |
           npm run compile-service &
           service=$!
@@ -433,6 +445,7 @@ jobs:
 
           runtime=$(pinned ghul.runtime)
           raster=$(pinned ghul.raster)
+          testing=$(pinned ghul.testing)
 
           dotnet restore web
 
@@ -440,6 +453,7 @@ jobs:
               echo "compiler=$HOME/.nuget/packages/ghul.compiler/$compiler/tools/net10.0/any/ghul.dll"
               echo "runtime=$HOME/.nuget/packages/ghul.runtime/$runtime/lib/net10.0/ghul-runtime.dll"
               echo "raster=$HOME/.nuget/packages/ghul.raster/$raster/lib/net10.0/ghul-raster.dll"
+              echo "testing=$HOME/.nuget/packages/ghul.testing/$testing/lib/net10.0/ghul-testing.dll"
           } >> "$GITHUB_OUTPUT"
 
       - name: Compile every example
@@ -447,6 +461,7 @@ jobs:
           GHUL_COMPILER_DLL: ${{ steps.toolchain.outputs.compiler }}
           GHUL_RUNTIME_DLL: ${{ steps.toolchain.outputs.runtime }}
           GHUL_RASTER_DLL: ${{ steps.toolchain.outputs.raster }}
+          GHUL_TESTING_DLL: ${{ steps.toolchain.outputs.testing }}
         run: |
           node compile-service/server.js &
           service=$!
@@ -511,6 +526,7 @@ jobs:
 
           runtime=$(pinned ghul.runtime)
           raster=$(pinned ghul.raster)
+          testing=$(pinned ghul.testing)
 
           dotnet restore web
 
@@ -518,6 +534,7 @@ jobs:
               echo "compiler=$HOME/.nuget/packages/ghul.compiler/$compiler/tools/net10.0/any/ghul.dll"
               echo "runtime=$HOME/.nuget/packages/ghul.runtime/$runtime/lib/net10.0/ghul-runtime.dll"
               echo "raster=$HOME/.nuget/packages/ghul.raster/$raster/lib/net10.0/ghul-raster.dll"
+              echo "testing=$HOME/.nuget/packages/ghul.testing/$testing/lib/net10.0/ghul-testing.dll"
           } >> "$GITHUB_OUTPUT"
 
       # Named by path rather than left to PATH: the service spawns the language
@@ -559,6 +576,7 @@ jobs:
           GHUL_COMPILER_DLL: ${{ steps.toolchain.outputs.compiler }}
           GHUL_RUNTIME_DLL: ${{ steps.toolchain.outputs.runtime }}
           GHUL_RASTER_DLL: ${{ steps.toolchain.outputs.raster }}
+          GHUL_TESTING_DLL: ${{ steps.toolchain.outputs.testing }}
           GHUL_LANGUAGE_SERVER: ${{ steps.language-server.outputs.command }}
           # The language server's stderr carries the reason when an analyser
           # will not start, which the service's own log does not.
@@ -577,14 +595,19 @@ jobs:
           export GHUL_RUNTIME_SOURCE_DIR="$RUNNER_TEMP/wasm-libraries/ghul-runtime"
           export GHUL_RASTER_SOURCE_VERSION=$(arg GHUL_RASTER_VERSION)
           export GHUL_RASTER_SOURCE_DIR="$RUNNER_TEMP/wasm-libraries/ghul-raster"
+          export GHUL_TESTING_SOURCE_VERSION=$(arg GHUL_TESTING_VERSION)
+          export GHUL_TESTING_SOURCE_DIR="$RUNNER_TEMP/wasm-libraries/ghul-testing"
 
-          mkdir -p "$GHUL_RUNTIME_SOURCE_DIR" "$GHUL_RASTER_SOURCE_DIR"
+          mkdir -p "$GHUL_RUNTIME_SOURCE_DIR" "$GHUL_RASTER_SOURCE_DIR" "$GHUL_TESTING_SOURCE_DIR"
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/ghul-runtime-source.tar.gz" \
             "https://github.com/ghul-lang/ghul-runtime/archive/refs/tags/v$GHUL_RUNTIME_SOURCE_VERSION.tar.gz"
           tar -xzf "$RUNNER_TEMP/ghul-runtime-source.tar.gz" --strip-components=1 -C "$GHUL_RUNTIME_SOURCE_DIR"
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/ghul-raster-source.tar.gz" \
             "https://github.com/ghul-lang/ghul-raster/archive/refs/tags/v$GHUL_RASTER_SOURCE_VERSION.tar.gz"
           tar -xzf "$RUNNER_TEMP/ghul-raster-source.tar.gz" --strip-components=1 -C "$GHUL_RASTER_SOURCE_DIR"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/ghul-testing-source.tar.gz" \
+            "https://github.com/ghul-lang/ghul-testing/archive/refs/tags/v$GHUL_TESTING_SOURCE_VERSION.tar.gz"
+          tar -xzf "$RUNNER_TEMP/ghul-testing-source.tar.gz" --strip-components=1 -C "$GHUL_TESTING_SOURCE_DIR"
 
           node compile-service/server.js > /tmp/compile.log 2>&1 &
           node analyse-service/server.js > /tmp/analyse.log 2>&1 &
@@ -660,6 +683,7 @@ jobs:
           GHUL_COMPILER_DLL: ${{ steps.toolchain.outputs.compiler }}
           GHUL_RUNTIME_DLL: ${{ steps.toolchain.outputs.runtime }}
           GHUL_RASTER_DLL: ${{ steps.toolchain.outputs.raster }}
+          GHUL_TESTING_DLL: ${{ steps.toolchain.outputs.testing }}
           GHUL_LANGUAGE_SERVER: ${{ steps.language-server.outputs.command }}
         run: |
           PORT=5093 MAX_SESSIONS=6 POOL_SIZE=3 MAX_SESSIONS_PER_ADDRESS=2 EVICT_QUIET_MS=2000 \

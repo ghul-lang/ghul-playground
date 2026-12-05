@@ -141,6 +141,19 @@ async function resolveRaster() {
     return path.join(packages, version, 'lib', 'net10.0', 'ghul-raster.dll');
 }
 
+// Testing: the runner that finds a program's tests and runs them. Held to the
+// same rule as the runtime and raster.
+async function resolveTesting() {
+    if (process.env.GHUL_TESTING_DLL) {
+        return process.env.GHUL_TESTING_DLL;
+    }
+
+    const packages = path.join(process.env.HOME, '.nuget', 'packages', 'ghul.testing');
+    const version = highestVersion(await readdir(packages));
+
+    return path.join(packages, version, 'lib', 'net10.0', 'ghul-testing.dll');
+}
+
 async function resolveReferencePack() {
     if (process.env.GHUL_REFERENCE_PACK) {
         return process.env.GHUL_REFERENCE_PACK;
@@ -168,11 +181,11 @@ async function resolveReferencePack() {
 // Every reference as an absolute path: the ghūl assemblies first, then the
 // framework ones. Both services build their arguments from this one list.
 async function resolveReferencePaths() {
-    const [referencePack, runtime, raster] = await Promise.all([
-        resolveReferencePack(), resolveRuntime(), resolveRaster()
+    const [referencePack, runtime, raster, testing] = await Promise.all([
+        resolveReferencePack(), resolveRuntime(), resolveRaster(), resolveTesting()
     ]);
 
-    const paths = [runtime, raster, ...REFERENCES.map(r => path.join(referencePack, `${r}.dll`))];
+    const paths = [runtime, raster, testing, ...REFERENCES.map(r => path.join(referencePack, `${r}.dll`))];
 
     // A missing entry would not fail here: the compiler loads what it finds
     // and the gap surfaces later as a baffling missing member. Refuse to
@@ -191,6 +204,7 @@ module.exports = {
     resolveCompiler,
     resolveRuntime,
     resolveRaster,
+    resolveTesting,
     resolveReferencePack,
     resolveReferencePaths
 };
