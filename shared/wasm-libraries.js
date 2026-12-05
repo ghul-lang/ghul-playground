@@ -12,10 +12,11 @@
 // The image checks the runtime out at the tag of the ghul.runtime package the
 // .NET build references, the same in the compile and analyse images.
 //
-// ghul-raster is a second library, for a program that draws: its sources at
-// the tag of the ghul.raster package the .NET build references, every .ghul
-// file under its src/ as its ghul-project.json lists them. It roughly doubles
-// what a compile reads, so it is only added for a program that names it.
+// ghul-raster, for a program that draws, and ghul-testing, for a program that
+// finds and runs its tests, are optional libraries: each one's sources at the
+// tag of the package the .NET build references, every .ghul file under its
+// src/. Raster roughly doubles what a compile reads, so an optional library is
+// only added for a program that names its namespace.
 
 const { readdir } = require('fs/promises');
 const { existsSync } = require('fs');
@@ -61,14 +62,28 @@ function usesRaster(source) {
     return /\bRaster\b/.test(source);
 }
 
+// Whether a program uses ghul.testing, by the same test: the runner and the
+// discovery are reached only through its namespace.
+function usesTesting(source) {
+    return /\bTesting\b/.test(source);
+}
+
+// The optional libraries: the variables naming each one's sources, and the
+// test for whether a program needs it.
+const OPTIONAL = [
+    { name: 'ghul-raster', directory: 'GHUL_RASTER_SOURCE_DIR', version: 'GHUL_RASTER_SOURCE_VERSION', uses: usesRaster },
+    { name: 'ghul-testing', directory: 'GHUL_TESTING_SOURCE_DIR', version: 'GHUL_TESTING_SOURCE_VERSION', uses: usesTesting }
+];
+
 // The runtime's sources are both trees' `src/**/*.ghul`, as its root
 // ghul-project.json lists them, the file-level IF pragmas deciding what a
 // wasm build compiles. Answers null where the image carries no runtime
 // sources, which leaves the wasm target off.
 //
-// Answers the libraries and their compiler arguments, and `withRaster`, the
-// same with ghul-raster after them, or null where the image carries no raster
-// sources.
+// Answers the runtime alone, as `libraries` and their compiler `args`;
+// `everything`, the same with every optional library the image carries after
+// it; and `forSource(source)`, the same with only the optional libraries the
+// program names.
 async function resolveWasmLibraries(environment = process.env) {
     const runtimeRoot = environment.GHUL_RUNTIME_SOURCE_DIR;
 
@@ -94,28 +109,39 @@ async function resolveWasmLibraries(environment = process.env) {
         }
     ];
 
-    const rasterRoot = environment.GHUL_RASTER_SOURCE_DIR;
+    const optional = [];
 
-    let withRaster = null;
+    for (const { name, directory, version, uses } of OPTIONAL) {
+        const root = environment[directory];
 
-    if (rasterRoot) {
-        const rasterSources = path.join(rasterRoot, 'src');
-
-        if (!existsSync(rasterSources)) {
-            throw new Error(`wasm library sources not found: ${rasterSources}`);
+        if (!root) {
+            continue;
         }
 
-        const all = [...libraries, {
-            name: 'ghul-raster',
-            version: environment.GHUL_RASTER_SOURCE_VERSION,
-            root: rasterRoot,
-            files: await ghulFilesUnder(rasterSources)
-        }];
+        const sources = path.join(root, 'src');
 
-        withRaster = { libraries: all, args: libraryArguments(all) };
+        if (!existsSync(sources)) {
+            throw new Error(`wasm library sources not found: ${sources}`);
+        }
+
+        optional.push({ library: { name, version: environment[version], root, files: await ghulFilesUnder(sources) }, uses });
     }
 
-    return { libraries, args: libraryArguments(libraries), withRaster };
+    const choose = wanted => {
+        const all = [...libraries, ...optional.filter(wanted).map(o => o.library)];
+
+        return { libraries: all, args: libraryArguments(all) };
+    };
+
+    const runtimeOnly = { libraries, args: libraryArguments(libraries) };
+    const everything = choose(() => true);
+
+    // A program needing no optional library gets the runtime-only arguments,
+    // so most compiles share one object.
+    const forSource = source =>
+        optional.some(o => o.uses(source)) ? choose(o => o.uses(source)) : runtimeOnly;
+
+    return { ...runtimeOnly, everything, forSource };
 }
 
-module.exports = { ghulFilesUnder, libraryArguments, resolveWasmLibraries, usesRaster };
+module.exports = { ghulFilesUnder, libraryArguments, resolveWasmLibraries, usesRaster, usesTesting };

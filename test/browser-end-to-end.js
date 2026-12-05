@@ -279,6 +279,25 @@ chrome.on('error', e => {
     check('standard error reaches the output pane', output.includes('and complained'),
         JSON.stringify(output.trim()));
 
+    // A program that runs its tests: the browser loads ghul.testing beside the
+    // runtime, and its runner finds a test class outside any namespace.
+    await ev(`(() => {
+        monaco.editor.getModels()[0].setValue(
+            'use Testing\\n\\nclass Checks is\\n    init() is si\\n\\n    @test()\\n    adds() is\\n        assert 1 + 1 == 2\\n    si\\nsi\\n\\n' +
+            'entry(arguments: string[]) -> int => RUNNER.run(DISCOVERY.tests(), arguments)\\n');
+        return true;
+    })()`);
+    await sleep(1000);
+    await ev(`document.getElementById('run').click(); true`);
+
+    let tested = '';
+    for (let i = 0; i < 180; i++) {
+        tested = await ev(`document.getElementById('output').innerText`);
+        if (tested.includes('ok 1 - Checks.adds')) break;
+        await sleep(500);
+    }
+    check('a program finds its tests and runs them', tested.includes('ok 1 - Checks.adds'), JSON.stringify(tested.trim()));
+
     // The pane's empty state is a verdict - the program produced no output -
     // and it used to appear the moment a run began, while the status bar still
     // said the run was compiling, telling a reader there was nothing to wait

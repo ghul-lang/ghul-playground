@@ -3,12 +3,15 @@
 // what it should; source that does not compile reports its errors; a target
 // the service does not know is refused; a .NET compile of the same source is
 // still an assembly; a repeat is answered from the cache; a program that
-// draws with ghul.raster writes its picture; and the assembly view of a wasm
+// draws with ghul.raster writes its picture; a program that runs its tests
+// with ghul.testing finds and runs them; and the assembly view of a wasm
 // build is the program's WAT, marked with its source lines.
 //
 // Needs the compiler (GHUL_COMPILER_DLL, or the newest in the NuGet cache) and
 // the library sources: GHUL_RUNTIME_SOURCE_DIR and GHUL_RUNTIME_SOURCE_VERSION. The drawing is checked where
-// GHUL_RASTER_SOURCE_DIR and GHUL_RASTER_SOURCE_VERSION name raster's sources.
+// GHUL_RASTER_SOURCE_DIR and GHUL_RASTER_SOURCE_VERSION name raster's sources,
+// and the tests where GHUL_TESTING_SOURCE_DIR and GHUL_TESTING_SOURCE_VERSION
+// name testing's.
 //
 //   node test/wasm-compile.mjs
 
@@ -18,7 +21,7 @@ const { tmpdir } = await import('os');
 const path = await import('path');
 const { fileURLToPath } = await import('url');
 
-const { libraryArguments, usesRaster } = await import('../shared/wasm-libraries.js');
+const { libraryArguments, usesRaster, usesTesting } = await import('../shared/wasm-libraries.js');
 
 let failures = 0;
 const check = (what, ok, detail = '') => {
@@ -48,6 +51,10 @@ check('a program naming Raster uses it', usesRaster('use Raster.IMAGE\n') && use
 check('a program that does not name it does not',
     !usesRaster('use IO.Std.write_line\n') && !usesRaster('let rasterise = 1\nlet Rasters = 2'));
 
+check('a program naming Testing uses it', usesTesting('use Testing\n') && usesTesting('Testing.RUNNER.run(tests, args)'));
+check('a program that does not name it does not',
+    !usesTesting('use IO.Std.write_line\n') && !usesTesting('let testing = 1\nlet Testings = 2'));
+
 const PORT = 5096;
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cacheDir = mkdtempSync(path.join(tmpdir(), 'wasm-compile-test-'));
@@ -73,6 +80,11 @@ const BROKEN = 'use IO.Std.write_line\n\nentry() is\n    write_line(no_such_thin
 const DRAWING = 'use Raster.IMAGE\n\nentry() is\n    let image = IMAGE(40, 30)\n\n' +
     '    image.color(200ub, 40ub, 40ub)\n    image.stroke(3.0D)\n    image.line(0.0D, 0.0D, 40.0D, 30.0D)\n\n' +
     '    image.write("dot.png")\n    image.show("dot.png")\nsi\n';
+// A test class outside any namespace, as a program here writes one: the
+// runner has to find it through reflection on wasm as it does on .NET.
+const TESTED = '@@rtti()\nuse Testing\n\nclass Checks is\n    init() is si\n\n' +
+    '    @test()\n    adds() is\n        assert 1 + 1 == 2\n    si\nsi\n\n' +
+    'entry(arguments: string[]) -> int => RUNNER.run(DISCOVERY.tests(), arguments)\n';
 
 try {
     for (let i = 0; ; i++) {
@@ -150,6 +162,34 @@ try {
                 check('it names its picture', output === '<<image dot.png>>\n', JSON.stringify(output));
                 check('and writes it as a PNG', existsSync(picture)
                     && readFileSync(picture).subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])));
+            } finally {
+                rmSync(run, { recursive: true, force: true });
+            }
+        }
+    }
+
+    // .NET compiles against the ghul.testing assembly the browser loads.
+    const testedForDotnet = await post({ source: TESTED });
+    check('a program that runs its tests compiles for .NET', testedForDotnet.result.ok && testedForDotnet.result.assembly,
+        JSON.stringify(testedForDotnet.result.diagnostics));
+
+    if (process.env.GHUL_TESTING_SOURCE_DIR) {
+        const tested = await post({ source: TESTED, target: 'wasm' });
+
+        check('a program that runs its tests compiles for wasm', tested.status === 200 && tested.result.ok,
+            JSON.stringify(tested.result.diagnostics));
+
+        if (tested.result.ok) {
+            const run = mkdtempSync(path.join(tmpdir(), 'wasm-compile-run-'));
+
+            try {
+                writeFileSync(path.join(run, 'main.wasm'), Buffer.from(tested.result.module, 'base64'));
+                writeFileSync(path.join(run, 'main.mjs'), tested.result.loader);
+
+                const output = execFileSync('node', ['main.mjs'], { cwd: run, encoding: 'utf8' });
+
+                check('it finds its test and runs it', output === 'TAP version 14\n1..1\nok 1 - Checks.adds\n',
+                    JSON.stringify(output));
             } finally {
                 rmSync(run, { recursive: true, force: true });
             }

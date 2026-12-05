@@ -56,6 +56,12 @@
     <PackageReference Include="ghul.raster" Version="1.1.14" ExcludeAssets="build;buildTransitive" />
   </ItemGroup>
 
+  <!-- The test runner, which a program uses to find and run its tests. Here
+       for the same reason as raster. -->
+  <ItemGroup>
+    <PackageReference Include="ghul.testing" Version="0.7.0" ExcludeAssets="build;buildTransitive" />
+  </ItemGroup>
+
   <!-- The runner, in ghūl. Everything the host does beyond satisfying the
        source generator lives there. -->
   <ItemGroup>

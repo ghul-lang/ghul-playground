@@ -43,7 +43,7 @@ const { tmpdir } = require('os');
 const path = require('path');
 
 const { resolveCompiler, resolveReferencePaths } = require('../shared/toolchain');
-const { resolveWasmLibraries, usesRaster } = require('../shared/wasm-libraries');
+const { resolveWasmLibraries } = require('../shared/wasm-libraries');
 const { MAX_SOURCE_BYTES } = require('../shared/limits');
 const origins = require('../shared/origins');
 const tokens = require('../shared/tokens');
@@ -118,7 +118,7 @@ async function getToolchain() {
         console.log(`native:     ${toolchain.native ?? 'off, wasm and llvm compile with the .NET compiler'}`);
         console.log(`references: ${references.length}`);
         console.log(wasm
-            ? `wasm:       ${(wasm.withRaster ?? wasm).libraries.map(l => `${l.name}@${l.version}, ${l.files.length} files`).join('; ')}`
+            ? `wasm:       ${wasm.everything.libraries.map(l => `${l.name}@${l.version}, ${l.files.length} files`).join('; ')}`
             : 'wasm:       off, no library sources configured');
     }
 
@@ -325,8 +325,9 @@ let resultState = null;
 // made once on the first compile; requests arriving together share the one
 // promise, as the cells cache does. A wasm build reads the library sources
 // rather than the reference assemblies, so its identity hashes those, and the
-// two targets never share a key. Whether raster is among them is decided by
-// the source, which is the rest of the key, so one identity covers both.
+// two targets never share a key. Which optional libraries are among them is
+// decided by the source, which is the rest of the key, so one identity covers
+// every choice.
 function getResultState() {
     resultState ??= (async () => {
         const toolchain = await getToolchain();
@@ -340,8 +341,8 @@ function getResultState() {
                 wasm: wasm
                     ? await cells.toolchainIdentity({
                         compiler: compilerFile(toolchain, 'wasm'),
-                        references: (wasm.withRaster ?? wasm).libraries.flatMap(l => l.files),
-                        flags: ['--target', 'wasm', ...(wasm.withRaster ?? wasm).libraries.map(l => `${l.name}@${l.version}`)],
+                        references: wasm.everything.libraries.flatMap(l => l.files),
+                        flags: ['--target', 'wasm', ...wasm.everything.libraries.map(l => `${l.name}@${l.version}`)],
                         salt
                     })
                     : null,
@@ -351,9 +352,9 @@ function getResultState() {
                 llvm: wasm && GHUL_LLVM
                     ? await cells.toolchainIdentity({
                         compiler: compilerFile(toolchain, 'llvm'),
-                        references: (wasm.withRaster ?? wasm).libraries.flatMap(l => l.files),
+                        references: wasm.everything.libraries.flatMap(l => l.files),
                         flags: ['--target', 'llvm', `ghul-llvm@${GHUL_LLVM_VERSION}`,
-                            ...(wasm.withRaster ?? wasm).libraries.map(l => `${l.name}@${l.version}`)],
+                            ...wasm.everything.libraries.map(l => `${l.name}@${l.version}`)],
                         salt
                     })
                     : null
@@ -383,7 +384,7 @@ function compilerArguments(toolchain, directory, target, source, extra = []) {
     args.push(...extra);
 
     if (target === 'wasm') {
-        const libraries = wasm.withRaster && usesRaster(source) ? wasm.withRaster : wasm;
+        const libraries = wasm.forSource(source);
 
         args.push('--target', 'wasm', ...libraries.args,
             '-o', path.join(directory, 'main.wasm'));
@@ -530,7 +531,7 @@ async function compileWatView(source, scope) {
     try {
         await writeFile(path.join(directory, 'main.ghul'), source, 'utf8');
 
-        const libraries = wasm.withRaster && usesRaster(source) ? wasm.withRaster : wasm;
+        const libraries = wasm.forSource(source);
         const { command, args } = compilerCommand(toolchain, 'wasm');
 
         args.push('--target', 'wasm', ...libraries.args,
@@ -572,7 +573,7 @@ async function compileLlvmView(source, scope, language, optimise = 2) {
     try {
         await writeFile(path.join(directory, 'main.ghul'), source, 'utf8');
 
-        const libraries = wasm.withRaster && usesRaster(source) ? wasm.withRaster : wasm;
+        const libraries = wasm.forSource(source);
         const { command, args } = compilerCommand(toolchain, 'llvm');
 
         args.push('--target', 'llvm', '--debug', ...libraries.args,

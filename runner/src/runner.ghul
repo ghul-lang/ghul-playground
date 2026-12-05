@@ -52,6 +52,12 @@ namespace Playground is
                     return _respond("assembly has no entry point", null, null);
                 fi
 
+                // The program is loaded into the host, so without this the
+                // entry assembly is the host's own, and a library that looks
+                // through it, such as ghul.testing's discovery, finds nothing
+                // of the program's.
+                Ghul.Reflection.Assembly.set_entry_assembly(assembly);
+
                 // A ghūl `entry()` takes no arguments, but the emitted entry
                 // point is free to declare the ARRAY[string] form, so match what
                 // is there.
