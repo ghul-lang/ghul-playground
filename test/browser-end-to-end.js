@@ -2339,7 +2339,7 @@ chrome.on('error', e => {
 
         // A socket program compiles for wasm, and in a browser every
         // connection is refused with the reason: a page cannot open one.
-        const connects = ['use IO.Std.write_line;', 'use Net;', '',
+        const connects = ['use IO.Std.write_line;', 'use Net;', 'use IO.Error;', '',
             'entry() -> Concurrency.Future is',
             '    let connected = await Tcp.connect(Endpoint(Address.LOOPBACK, 9));',
             '    if let failed: Ghul.Result.ERROR[Tcp.Connection, Error] = connected then',
