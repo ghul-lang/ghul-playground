@@ -298,6 +298,23 @@ chrome.on('error', e => {
     const hover = await ev(`(document.querySelector('.monaco-hover-content') || {}).innerText || null`);
     check('hover answers', Boolean(hover), hover ? JSON.stringify(hover.slice(0, 60)) : '');
 
+    // Inlay hints, which the analyser makes only for a document it has been
+    // told is open.
+    const hinted = [
+        'use default', '', 'class Animal is', '    init() is si', '    speak() -> string;', 'si', '',
+        'class Cat: Animal is', '    init() is super.init(); si', '    speak() -> string => "meow";', 'si', ''
+    ].join('\n');
+
+    await ev(`monaco.editor.getModels()[0].setValue(${JSON.stringify(hinted)}); true`);
+
+    let overrides = false;
+    for (let i = 0; i < 60 && !overrides; i++) {
+        await sleep(250);
+        overrides = await ev(
+            `[...document.querySelectorAll('.monaco-editor .view-line')].some(line => line.innerText.includes('▲'))`);
+    }
+    check('an overriding method has an inlay hint', overrides === true);
+
     // Completion.
     await ev(`(() => {
         const editor = monaco.editor.getEditors()[0];
