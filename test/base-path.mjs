@@ -1,7 +1,9 @@
 // The playground page works out the directory it is served from, so the same
 // build runs at the root of its own host and under /playground/ on ghul.dev.
 // This runs index.html's own base script against the paths it has to handle,
-// and checks its list of collections is collections.js's.
+// and checks its list of collections is collections.js's. It also checks which
+// files are fetched for a program opened by path: those the collection's index
+// says the program has, and all of them where the index can't say.
 //
 //   node test/base-path.mjs
 
@@ -101,6 +103,120 @@ check('a combining-mark spelling reads the same task',
 // while the page loads.
 check('a stray % is refused, not thrown',
     requestedProgram('/rosetta-code/100%').error, 'rosetta-code/100% is not the name of a program');
+
+// Loads a program from `files`, a map of address to content, and answers it
+// with the names of the files that were asked for and weren't there. An index
+// is read once per page, so each load has a copy of the module to itself.
+let copies = 0;
+
+async function load(path, files) {
+    const { loadProgram, requestedProgram } = await import(`../web/wwwroot/collections.js?copy=${++copies}`);
+    const missing = [];
+
+    const program = await loadProgram(requestedProgram(path), async url => {
+        if (!(url in files)) missing.push(url.slice(url.lastIndexOf('/') + 1));
+
+        return new Response(files[url] ?? '', { status: url in files ? 200 : 404 });
+    });
+
+    return { program, missing: missing.sort() };
+}
+
+const OPTIONAL = ['playground-files', 'playground-unsupported', 'run.args'];
+
+const ROSETTA = 'https://raw.githubusercontent.com/ghul-lang/ghul-rosetta-code/';
+const EXAMPLES = 'https://raw.githubusercontent.com/ghul-lang/ghul-examples/';
+
+const rosetta = {
+    [`${ROSETTA}main/tasks/plain/plain.ghul`]: 'plain source',
+    [`${ROSETTA}main/tasks/plain/task.json`]: '{ "task": "Plain" }',
+    [`${ROSETTA}main/tasks/full/01-all/01-all.ghul`]: 'full source',
+    [`${ROSETTA}main/tasks/full/task.json`]: '{ "task": "Full" }',
+    [`${ROSETTA}main/tasks/full/01-all/playground-unsupported`]: 'it needs a socket\n',
+    [`${ROSETTA}main/tasks/full/01-all/playground-files`]: 'notes/one.txt\n',
+    [`${ROSETTA}main/tasks/full/01-all/notes/one.txt`]: 'one',
+    [`${ROSETTA}main/tasks/full/01-all/run.args`]: '-c\nalpha beta\n'
+};
+
+const rosettaIndex = {
+    [`${ROSETTA}index/index.json`]: JSON.stringify({
+        tasks: [
+            { slug: 'plain', parts: [{ id: 'plain', playground: true, files: [], args: [], wasm: true }] },
+            { slug: 'full', parts: [{
+                id: 'full/01-all', playground: false, args: ['-c', 'alpha beta'],
+                files: [{ name: 'one.txt', path: 'tasks/full/01-all/notes/one.txt' }]
+            }] }
+        ]
+    })
+};
+
+const contents = ({ source, unsupported, files, arguments: args }) =>
+    ({ source, unsupported, files: files.map(f => f.name), arguments: args });
+
+const FULL = { source: 'full source', unsupported: 'it needs a socket', files: ['notes/one.txt'], arguments: ['-c', 'alpha beta'] };
+const PLAIN = { source: 'plain source', unsupported: null, files: [], arguments: [] };
+
+{
+    const { program, missing } = await load('/rosetta-code/plain', { ...rosetta, ...rosettaIndex });
+
+    check('a task with no optional files asks for none of them', missing, []);
+    check('and loads', contents(program), PLAIN);
+    check('and runs on wasm, as the index says', program.wasm, true);
+}
+
+{
+    const { program, missing } = await load('/rosetta-code/full/01-all', { ...rosetta, ...rosettaIndex });
+
+    check('a task with all of them loads each', contents(program), FULL);
+    check('and asks for nothing that is not there', missing, []);
+}
+
+{
+    const { program, missing } = await load('/rosetta-code/plain', rosetta);
+
+    check('without the index, every optional file is asked for', missing, ['index.json', ...OPTIONAL]);
+    check('and the task still loads', contents(program), PLAIN);
+    check('as does one that has them', contents((await load('/rosetta-code/full/01-all', rosetta)).program), FULL);
+}
+
+{
+    const other = { [`${ROSETTA}index/index.json`]: '{ "tasks": [] }' };
+
+    check('so is every one of a task the index does not hold yet',
+        (await load('/rosetta-code/plain', { ...rosetta, ...other })).missing, OPTIONAL);
+}
+
+const examples = {
+    [`${EXAMPLES}main/examples/literals/literals.ghul`]: 'plain source',
+    [`${EXAMPLES}main/examples/functional/01-map/01-map.ghul`]: 'full source',
+    [`${EXAMPLES}main/examples/functional/01-map/run.args`]: 'one\n'
+};
+
+const examplesIndex = withNames => ({
+    [`${EXAMPLES}index/index.json`]: JSON.stringify({
+        topics: [
+            { slug: 'literals', pieces: [{ id: 'literals', ...(withNames ? { optional_files: [] } : {}) }] },
+            { slug: 'functional', pieces: [{ id: 'functional/01-map', ...(withNames ? { optional_files: ['run.args'] } : {}) }] }
+        ]
+    })
+});
+
+{
+    const { program, missing } = await load('/ghul-examples/literals', { ...examples, ...examplesIndex(true) });
+
+    check('an example with no optional files asks for none of them', missing, []);
+    check('and is not taken for one built for the other targets', program.indexed, false);
+}
+
+{
+    const { program, missing } = await load('/ghul-examples/functional/01-map', { ...examples, ...examplesIndex(true) });
+
+    check('an example with arguments loads them', program.arguments, ['one']);
+    check('and asks for nothing else', missing, []);
+}
+
+check('an examples index that does not list the files has them asked for',
+    (await load('/ghul-examples/literals', { ...examples, ...examplesIndex(false) })).missing, OPTIONAL);
 
 console.log(failures ? `${failures} failure(s)` : 'all checks passed');
 process.exit(failures ? 1 : 0);

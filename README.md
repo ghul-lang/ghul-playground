@@ -210,6 +210,12 @@ one and writes it into the runtime's in-memory filesystem before every run, in
 the working directory under its own name, which is where the program opens it.
 A run on the wasm target starts with the same files, again under their own names.
 
+A solution can also have a `run.args` file with its command-line arguments, one
+per line. Most programs don't have any of these three files, so the page reads
+the collection's published `index.json` first and fetches only the ones the
+index lists for the program. If it can't read the index, or the index doesn't
+include the program, it tries all three.
+
 Collections live in `web/wwwroot/collections.js`, each under its own path
 prefix. A new one needs an entry there, its name in the base script at the top
 of `index.html`, and a matching `location` in the nginx configuration, which
