@@ -92,6 +92,14 @@ out = await fresh(() => {
 });
 check('nothing is counted once the page is on its way out', out.length === 0, out.join());
 
+const resized = { filename: 'https://ghul.dev/playground/rosetta-code/ludic-numbers', lineno: 0, error: null };
+
+out = await fresh(() => listeners.error.forEach(fn => fn({ ...resized, message: 'ResizeObserver loop completed with undelivered notifications.' })));
+check('the browser\'s notice of an unfinished resize is not an error', out.length === 0, out.join());
+
+out = await fresh(() => listeners.error.forEach(fn => fn({ ...resized, message: 'Script error.' })));
+check('any other event with no error still is', out.join() === 'f/script/inline/none', out.join());
+
 out = await fresh(() => script(''));
 check('a cross-origin error with no file name has no source', out.join() === 'f/script/none', out.join());
 

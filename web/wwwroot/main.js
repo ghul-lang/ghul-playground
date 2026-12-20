@@ -833,7 +833,7 @@ const playground = await createPlayground({
         // either carries on with a token or ends with the reader's answer, so
         // counting it would mean counting a run that has not finished.
         if (state === 'done') {
-            countOutcome(inFlight?.stopped ? 'stopped' : detail?.threw ? 'threw' : 'compiled-ok');
+            countOutcome(inFlight?.stopped ? 'stopped' : detail?.notStarted ? 'not-started' : detail?.threw ? 'threw' : 'compiled-ok');
         }
 
         if (state === 'failed') {

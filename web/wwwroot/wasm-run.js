@@ -34,9 +34,10 @@ const filePath = path => path.replace(/^(\.\/)+/, '');
 // program waits for a line and false once it has one.
 //
 // Answers the run: `done` settles with { text, error, truncated, code } when
-// the program ends or is stopped, `send(line)` and `end()` answer a program
-// waiting for input, `stop()` ends it, and `readFile(path)` answers the
-// bytes the program last wrote to a file, or null when it wrote none there.
+// the program ends or is stopped, and with `notStarted` as well when the
+// program never ran at all. `send(line)` and `end()` answer a program waiting
+// for input, `stop()` ends it, and `readFile(path)` answers the bytes the
+// program last wrote to a file, or null when it wrote none there.
 //
 // `terminalInput` says whether standard input is a terminal to the program:
 // true where the page has a box to type into, false for a page that supplies
@@ -51,6 +52,10 @@ export function runWasm({ module, loader, args = [], files: inputFiles = [], ter
     let text = '';
     let truncated = false;
     let error = null;
+
+    // Whether the worker has sent anything, which it can't until it is running.
+    let heard = false;
+
     let waiting = false;
     let settle;
 
@@ -80,7 +85,17 @@ export function runWasm({ module, loader, args = [], files: inputFiles = [], ter
         onOutput(text);
     };
 
+    // The worker or the program could not be started, which is the browser's
+    // failure or the page's rather than the program's.
+    const notStarted = message => {
+        error = `[the program could not be started: ${message}]`;
+        append(`${error}\n`);
+        finish({ code: null, notStarted: true });
+    };
+
     worker.onmessage = ({ data }) => {
+        heard = true;
+
         switch (data.type) {
             case 'output': {
                 const unhandled = data.stream === 'stderr' ? unhandledException(data.text) : null;
@@ -109,15 +124,20 @@ export function runWasm({ module, loader, args = [], files: inputFiles = [], ter
                 break;
 
             case 'failed':
-                error = `[unhandled: ${data.message}]`;
-                append(`${error}\n`);
-                finish({ code: null });
+                // The loader reports what a program throws as output, so the
+                // only failures it leaves are in starting one.
+                notStarted(data.message);
                 break;
         }
     };
 
     worker.onerror = event => {
-        error = `[unhandled: ${event.message ?? 'the program could not be started'}]`;
+        if (!heard) {
+            notStarted(event.message || 'its worker did not load');
+            return;
+        }
+
+        error = `[unhandled: ${event.message || 'its worker failed'}]`;
         append(`${error}\n`);
         finish({ code: null });
     };

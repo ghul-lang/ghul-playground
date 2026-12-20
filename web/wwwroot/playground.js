@@ -3,7 +3,7 @@
 // embedded one can present it differently without duplicating any of this.
 
 import { reportError } from './errors.js'
-import { dotnet } from './_framework/dotnet.js'
+import { runtimeLoader } from './runtime-loader.js'
 import { GHUL_LANGUAGE, GHUL_CONFIGURATION } from './ghul-language.js'
 import { GhulLanguageClient } from './lsp.js'
 import { getToken, setToken, askForToken } from './token.js'
@@ -142,36 +142,24 @@ function loadMonaco() {
 // takes to appear.
 const POLL_MS = 50;
 
-// The .NET runtime is several megabytes and is only needed to run a program, so
-// it is started on the first run rather than on load. A page that embeds one of
-// these per example cannot pay that on every navigation.
-let runtime = null;
-
 // The resolved runtime, kept beside the promise so that code which only wants
 // the channel - and only when there is one - does not have to await anything.
 let loaded = null;
 
-function loadRuntime() {
-    if (!runtime) {
-        runtime = (async () => {
-            const api = await dotnet.create();
-            const exports = await api.getAssemblyExports(api.getConfig().mainAssemblyName);
-            const address = await exports.GhulRunner.OpenChannel();
+// The .NET runtime is several megabytes and is only needed to run a program, so
+// it is started on the first run rather than on load. A page that embeds one of
+// these per example cannot pay that on every navigation.
+const loadRuntime = runtimeLoader(async dotnet => {
+    const api = await dotnet.create();
+    const exports = await api.getAssemblyExports(api.getConfig().mainAssemblyName);
+    const address = await exports.GhulRunner.OpenChannel();
 
-            const views = channelViews(api.Module, address);
+    const views = channelViews(api.Module, address);
 
-            // The runtime's filesystem, where a program's data files are put
-            // for it to open.
-            loaded = { exports, views, fs: api.Module.FS };
-
-            return loaded;
-        })();
-
-        runtime.catch(() => reportError('runtime-load'));
-    }
-
-    return runtime;
-}
+    // The runtime's filesystem, where a program's data files are put for it
+    // to open.
+    return { exports, views, fs: api.Module.FS };
+}, () => reportError('runtime-load'));
 
 // An animation shows one name hundreds of times, and at the end of a run each
 // of those markers is read again. The file is not changing any more by then.
@@ -658,7 +646,9 @@ export async function createPlayground({
 
             onStatus('starting runtime');
 
-            const { exports, views, fs } = await loadRuntime();
+            loaded = await loadRuntime();
+
+            const { exports, views, fs } = loaded;
 
             writeFiles(fs, files);
 
@@ -847,6 +837,7 @@ export async function createPlayground({
                 compiled,
                 ran: Math.round(performance.now() - ran),
                 threw: Boolean(produced.error),
+                notStarted: produced.notStarted === true,
                 stopped: produced.stopped === true,
                 target: 'wasm'
             });

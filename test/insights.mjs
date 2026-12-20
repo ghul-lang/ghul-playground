@@ -227,6 +227,15 @@ check('a page counts entries and exits', landing?.entries === 1 && landing?.exit
         // The drop lands as the visit ends, which is the page being torn down.
         hit('h', '/repl/', 0), hit('h', 'repl-analyser/connected'),
         hit('h', 'repl-analyser/dropped', 1, '2026-10-20 10:01:01'), hit('h', 'repl-time/under-10s', 1, '2026-10-20 10:01:02'),
+        // The drop lands as the reader goes to another page, and the visit goes on.
+        hit('j', '/rosetta/x', 0), hit('j', 'mini-ide-analyser/rosetta-task-page/connected'),
+        hit('j', 'mini-ide-analyser/rosetta-task-page/dropped', 1, '2026-10-20 10:03:01'),
+        hit('j', '/syntax', 0, '2026-10-20 10:03:08'), hit('j', 'site-time/30s-2m', 1, '2026-10-20 10:03:50'),
+        // The reader stays on the page for a while after the drop, then goes on.
+        hit('k', '/rosetta/x', 0), hit('k', 'mini-ide-analyser/rosetta-task-page/connected'),
+        hit('k', 'mini-ide-analyser/rosetta-task-page/dropped', 1, '2026-10-20 10:03:01'),
+        hit('k', '/syntax', 0, '2026-10-20 10:03:31'), hit('k', 'site-time/30s-2m', 1, '2026-10-20 10:04:10'),
+        hit('l', '/rosetta/x', 0), hit('l', 'mini-ide-result/rosetta-task-page/not-started'),
         // The service never came up, and the reader left at once: still trouble.
         hit('i', '/repl/', 0), hit('i', 'repl-analyser/unavailable', 1, '2026-10-20 10:02:01'),
         hit('i', 'repl-time/under-10s', 1, '2026-10-20 10:02:02'),
@@ -242,11 +251,14 @@ check('a page counts entries and exits', landing?.entries === 1 && landing?.exit
     check('a reader\'s own compile error is the program', kindOf('f') === 'program', kindOf('f'));
     check('a session dropped well before the visit ends is trouble', kindOf('g') === 'trouble', kindOf('g'));
     check('a session dropped as the visit ends is the reader leaving', kindOf('h') === 'recovered', kindOf('h'));
+    check('a session dropped as the reader goes to another page is them leaving', kindOf('j') === 'recovered', kindOf('j'));
+    check('a session dropped well before the reader goes on is trouble', kindOf('k') === 'trouble', kindOf('k'));
+    check('a program that could not be started is trouble', kindOf('l') === 'trouble', kindOf('l'));
     check('a session that never came up is trouble however soon the reader left', kindOf('i') === 'trouble', kindOf('i'));
 
     const s = report.summary(split);
     check('only faults and trouble count as visits that hit a problem',
-        s.troubled === 4 && s.recovered === 3 && s.slow === 1 && s.programFailed === 1,
+        s.troubled === 6 && s.recovered === 4 && s.slow === 1 && s.programFailed === 1,
         JSON.stringify({ troubled: s.troubled, recovered: s.recovered, slow: s.slow, programFailed: s.programFailed }));
 }
 
