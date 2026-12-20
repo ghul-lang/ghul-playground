@@ -46,9 +46,10 @@ export const startFailure = (step, name) =>
 //
 // Answers the run: `done` settles with { text, error, truncated, code } when
 // the program ends or is stopped, and with `notStarted` as well when the
-// program never ran at all, saying why as `startFailure` does. `send(line)` and `end()` answer a program waiting
-// for input, `stop()` ends it, and `readFile(path)` answers the bytes the
-// program last wrote to a file, or null when it wrote none there.
+// program never ran at all, saying why as `startFailure` does. `send(line)`
+// and `end()` answer a program waiting for input, `stop()` ends it, and
+// `readFile(path)` answers the bytes the program last wrote to a file, or null
+// when it wrote none there.
 //
 // `terminalInput` says whether standard input is a terminal to the program:
 // true where the page has a box to type into, false for a page that supplies
