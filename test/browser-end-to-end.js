@@ -307,6 +307,40 @@ chrome.on('error', e => {
         return true;
     })()`);
     await sleep(1000);
+
+    // The first run, with the network gone while the runtime loads: it fails,
+    // and the next run loads it again without the page being reloaded.
+    const runState = () => ev(`document.getElementById('compiler').dataset.state + ' ' + document.getElementById('output').innerText`);
+
+    expectedExceptions = Infinity;
+    await cmd('Network.enable');
+    await cmd('Network.setBlockedURLs', { urls: ['*_framework/dotnet.native*.wasm*'] });
+    await ev(`document.getElementById('run').click(); true`);
+
+    let lost = '';
+    for (let i = 0; i < 120; i++) {
+        lost = await runState();
+        if (lost.startsWith('failed') || lost.includes('it ran')) break;
+        await sleep(500);
+    }
+    check('a run whose runtime cannot be downloaded fails', lost.startsWith('failed') && !lost.includes('it ran'), JSON.stringify(lost.slice(0, 160)));
+
+    await cmd('Network.setBlockedURLs', { urls: [] });
+    await sleep(1000);
+    expectedExceptions = 0;
+
+    // A program the browser will not load is told apart from one that throws.
+    const unstarted = await ev(`(async () => {
+        const { runWasm } = await import('./wasm-run.js');
+        const { text, notStarted } = await runWasm({
+            module: btoa('not a module'),
+            loader: 'export const run = async ({ module }) => { await WebAssembly.compile(module); }'
+        }).done;
+        return JSON.stringify({ text, notStarted });
+    })()`);
+    check('a program the browser will not load says it could not be started',
+        (() => { const r = JSON.parse(unstarted ?? '{}'); return r.notStarted === 'module/CompileError' && r.text.startsWith('[the program could not be started: '); })(), unstarted);
+
     await ev(`document.getElementById('run').click(); true`);
 
     // Waits for what the program actually prints rather than for the pane to

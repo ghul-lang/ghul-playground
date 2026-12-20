@@ -21,7 +21,7 @@ export const TIME_BANDS = ['under-10s', '10-30s', '30s-2m', '2-10m', 'over-10m']
 // program not compiling or throwing, which is what a mini-IDE is for. Anything
 // in a family ending `-error` is also one: those are the page's own faults.
 const TROUBLE = {
-    'mini-ide-result': ['busy', 'error', 'timeout', 'too-big'],
+    'mini-ide-result': ['busy', 'error', 'timeout', 'too-big', 'not-started'],
     'repl-cell': ['error'],
     'mini-ide-analyser': ['refused'],
     'repl-analyser': ['refused'],
@@ -223,7 +223,9 @@ export function splitEvent(path) {
 // Whether an event is a problem, read from what happened rather than where.
 export function classify(family, what) {
     if (family.endsWith('-error')) return 'fault';
-    if (TROUBLE[family]?.includes(what)) return 'trouble';
+
+    // A program that could not be started says why after the outcome.
+    if (TROUBLE[family]?.includes(what.replace(/^not-started\/.*$/, 'not-started'))) return 'trouble';
     if (RECOVERABLE[family]?.includes(what)) return 'recovered';
     if (SLOW[family]?.includes(what)) return 'slow';
     if (PROGRAM_FAILED[family]?.includes(what)) return 'program';
@@ -301,7 +303,7 @@ export function visitsOf(rows) {
         if (!visit) {
             visit = {
                 id: key.slice(0, 8), started: row.at, ended: row.at, place: '', screen: 'unknown',
-                ref: null, pages: [], events: [], time: [], problems: [],
+                ref: null, pages: [], moves: [], events: [], time: [], problems: [],
             };
             visits.set(key, visit);
         }
@@ -315,7 +317,11 @@ export function visitsOf(rows) {
 
         if (!row.event) {
             // The same page twice running is a reload, not a step.
-            if (visit.pages.at(-1) !== path) visit.pages.push(path);
+            if (visit.pages.at(-1) !== path) {
+                visit.pages.push(path);
+                visit.moves.push(row.at);
+            }
+
             continue;
         }
 
@@ -347,6 +353,11 @@ export function visitsOf(rows) {
             // soon the reader left after it. Times are whole seconds, so the
             // window is a few of them.
             if (p.what === 'dropped' && secondsApart(visit.ended, p.at) <= 5) continue;
+
+            // The same teardown when the reader goes to another page of the
+            // site and the visit carries on. The window is longer because the
+            // next page is only counted once it has loaded.
+            if (p.what === 'dropped' && visit.moves.some(at => at >= p.at && secondsApart(at, p.at) <= 10)) continue;
 
             if (!visit.events.slice(p.after).some(e => e.family === p.family && e.host === p.host && READY_AGAIN.includes(e.what))) {
                 p.kind = 'trouble';

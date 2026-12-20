@@ -98,8 +98,13 @@ function found(kind, source = '', detail = null, name = '') {
     sink(kind, words);
 }
 
+// The browser's notice that elements were still changing size at the end of a
+// frame, which it finishes in the next one. It arrives as an error event with
+// no error, and nothing has gone wrong.
+const RESIZE_NOTICE = /^ResizeObserver loop /;
+
 window.addEventListener('error', event => {
-    if (leaving) return;
+    if (leaving || event.error == null && RESIZE_NOTICE.test(event.message)) return;
 
     found('script', lineOf(sourceOf(event.filename), event.lineno), null, scriptErrorName(event.error));
 });

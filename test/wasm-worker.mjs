@@ -23,6 +23,7 @@ const { resolveCompiler } = await import('../shared/toolchain.js');
 const { resolveWasmLibraries } = await import('../shared/wasm-libraries.js');
 const { unhandledException, needsDotnet, wasmSupported } = await import('../web/wwwroot/wasm-support.js');
 const { inputBuffer, supplyInput } = await import('../web/wwwroot/wasm-input.js');
+const { startFailure } = await import('../web/wwwroot/wasm-run.js');
 const { LiveOutput } = await import('../web/wwwroot/live-output.js');
 const { wasmFlag, dataFilePaths } = await import('../web/wwwroot/collections.js').catch(() => ({}));
 
@@ -47,6 +48,11 @@ check('a type error does not fall back',
     !needsDotnet([{ severity: 'error', message: 'cannot assign string to int' }]));
 check('warnings alone do not fall back',
     !needsDotnet([{ severity: 'warn', message: 'not supported on the wasm target' }]));
+
+check('a program that could not be started says what failed and how',
+    startFailure('module', 'CompileError') === 'module/CompileError');
+check('and nothing that is not on its lists',
+    startFailure('a step', 'a name the program chose') === 'worker/other' && startFailure('worker', undefined) === 'worker/other');
 
 check('this Node can run a wasm build', await wasmSupported());
 
@@ -159,6 +165,34 @@ const shim = `
     wasmWorker();
     parentPort.postMessage({ type: 'loaded' });
 `;
+
+// What the worker says when `loader` is what it is given to start.
+async function failureOf(loader) {
+    const worker = new Worker(new URL(`data:text/javascript,${encodeURIComponent(shim)}`));
+
+    try {
+        return await new Promise((resolve, reject) => {
+            worker.on('error', reject);
+            worker.on('message', message => {
+                if (message.type === 'loaded') {
+                    worker.postMessage({ module: new Uint8Array([1, 2, 3]), loader, args: [], files: {}, input: inputBuffer() });
+                } else {
+                    resolve(message.type === 'failed' ? startFailure(message.step, message.name) : message.type);
+                }
+            });
+        });
+    } finally {
+        await worker.terminate();
+    }
+}
+
+{
+    const refused = await failureOf('export const run = async ({ module }) => { await WebAssembly.compile(module); }');
+    const unparsed = await failureOf('export const run = (');
+
+    check('a module the engine refuses is a failure of the module', refused === 'module/CompileError', refused);
+    check('a loader that does not parse is a failure of the loader', unparsed === 'loader/SyntaxError', unparsed);
+}
 
 // Compiles `source` for the wasm target and runs it in the worker script,
 // answering each request for input with the next of `lines`. Answers what it

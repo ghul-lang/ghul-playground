@@ -22,26 +22,16 @@
 
 // First, for the same reason as on the pages; see errors.js.
 import { forwardErrors, reportError } from './errors.js'
-import { dotnet } from './_framework/dotnet.js'
+import { runtimeLoader } from './runtime-loader.js'
 import { OUTPUT_WRITTEN, OUTPUT_TRUNCATED, channelViews, readOutput } from './channel.js'
 
-let exports = null;
+const runtime = runtimeLoader(async dotnet => {
+    const api = await dotnet.create();
+    const assembly = await api.getAssemblyExports(api.getConfig().mainAssemblyName);
+    const address = await assembly.GhulRunner.OpenChannel();
 
-async function runtime() {
-    if (!exports) {
-        exports = (async () => {
-            const api = await dotnet.create();
-            const assembly = await api.getAssemblyExports(api.getConfig().mainAssemblyName);
-            const address = await assembly.GhulRunner.OpenChannel();
-
-            return { runner: assembly.GhulRunner, views: channelViews(api.Module, address) };
-        })();
-
-        exports.catch(() => reportError('runtime-load'));
-    }
-
-    return exports;
-}
+    return { runner: assembly.GhulRunner, views: channelViews(api.Module, address) };
+}, () => reportError('runtime-load'));
 
 // How often a running cell's output is looked for. Reading a counter out of
 // memory is cheap; what this bounds is how far behind the page can be.

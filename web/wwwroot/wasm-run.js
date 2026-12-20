@@ -28,15 +28,28 @@ const base64Bytes = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
 // so a marker naming `./fern.png` finds the file written as `fern.png`.
 const filePath = path => path.replace(/^(\.\/)+/, '');
 
+// Why a program could not be started, in words that are safe to count: what
+// was being started, which the worker names, and the error's name where it is
+// one a browser gives. The error's message is shown to the reader and never
+// counted, since a browser can quote the program in it, as one refusing a
+// module names the function it stopped at.
+const STEPS = ['loader', 'module'];
+const ERROR_NAMES = ['CompileError', 'LinkError', 'RuntimeError', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'DOMException', 'Error'];
+
+export const startFailure = (step, name) =>
+    `${STEPS.includes(step) ? step : 'worker'}/${ERROR_NAMES.includes(name) ? name : 'other'}`;
+
 // Starts the program. `files` are the files it starts with, each a name and
 // its bytes, which it opens by that name. `onOutput` is called with everything
 // printed so far each time more arrives, and `onInput` with true when the
 // program waits for a line and false once it has one.
 //
 // Answers the run: `done` settles with { text, error, truncated, code } when
-// the program ends or is stopped, `send(line)` and `end()` answer a program
-// waiting for input, `stop()` ends it, and `readFile(path)` answers the
-// bytes the program last wrote to a file, or null when it wrote none there.
+// the program ends or is stopped, and with `notStarted` as well when the
+// program never ran at all, saying why as `startFailure` does. `send(line)`
+// and `end()` answer a program waiting for input, `stop()` ends it, and
+// `readFile(path)` answers the bytes the program last wrote to a file, or null
+// when it wrote none there.
 //
 // `terminalInput` says whether standard input is a terminal to the program:
 // true where the page has a box to type into, false for a page that supplies
@@ -51,6 +64,10 @@ export function runWasm({ module, loader, args = [], files: inputFiles = [], ter
     let text = '';
     let truncated = false;
     let error = null;
+
+    // Whether the worker has sent anything, which it can't until it is running.
+    let heard = false;
+
     let waiting = false;
     let settle;
 
@@ -80,7 +97,17 @@ export function runWasm({ module, loader, args = [], files: inputFiles = [], ter
         onOutput(text);
     };
 
+    // The worker or the program could not be started, which is the browser's
+    // failure or the page's rather than the program's.
+    const notStarted = (message, reason) => {
+        error = `[the program could not be started: ${message}]`;
+        append(`${error}\n`);
+        finish({ code: null, notStarted: reason });
+    };
+
     worker.onmessage = ({ data }) => {
+        heard = true;
+
         switch (data.type) {
             case 'output': {
                 const unhandled = data.stream === 'stderr' ? unhandledException(data.text) : null;
@@ -109,15 +136,20 @@ export function runWasm({ module, loader, args = [], files: inputFiles = [], ter
                 break;
 
             case 'failed':
-                error = `[unhandled: ${data.message}]`;
-                append(`${error}\n`);
-                finish({ code: null });
+                // The loader reports what a program throws as output, so the
+                // only failures it leaves are in starting one.
+                notStarted(data.message, startFailure(data.step, data.name));
                 break;
         }
     };
 
     worker.onerror = event => {
-        error = `[unhandled: ${event.message ?? 'the program could not be started'}]`;
+        if (!heard) {
+            notStarted(event.message || 'its worker did not load', startFailure('worker', event.error?.name));
+            return;
+        }
+
+        error = `[unhandled: ${event.message || 'its worker failed'}]`;
         append(`${error}\n`);
         finish({ code: null });
     };

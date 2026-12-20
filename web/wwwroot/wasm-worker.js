@@ -60,8 +60,13 @@ export function wasmWorker() {
         // never resolves anything against its own URL.
         const url = `data:text/javascript;charset=utf-8,${encodeURIComponent(loader)}`;
 
+        // What was being started, for a failure to name.
+        let step = 'loader';
+
         try {
             const { run } = await import(url);
+
+            step = 'module';
 
             const code = await run({
                 module,
@@ -80,7 +85,7 @@ export function wasmWorker() {
 
             postMessage({ type: 'exit', code });
         } catch (e) {
-            postMessage({ type: 'failed', message: e?.message ?? String(e) });
+            postMessage({ type: 'failed', step, name: String(e?.name), message: e?.message ?? String(e) });
         }
     };
 }

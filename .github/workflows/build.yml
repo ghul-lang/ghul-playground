@@ -167,6 +167,9 @@ jobs:
       - name: Check that an error event names only the page's own scripts
         run: node test/error-detail.mjs
 
+      - name: Check that a failed runtime load is tried again
+        run: node test/runtime-loader.mjs
+
       - name: Check nothing mounts a single file into a container
         run: node test/bind-mounts.mjs
 
