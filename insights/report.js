@@ -223,7 +223,9 @@ export function splitEvent(path) {
 // Whether an event is a problem, read from what happened rather than where.
 export function classify(family, what) {
     if (family.endsWith('-error')) return 'fault';
-    if (TROUBLE[family]?.includes(what)) return 'trouble';
+
+    // A program that could not be started says why after the outcome.
+    if (TROUBLE[family]?.includes(what.replace(/^not-started\/.*$/, 'not-started'))) return 'trouble';
     if (RECOVERABLE[family]?.includes(what)) return 'recovered';
     if (SLOW[family]?.includes(what)) return 'slow';
     if (PROGRAM_FAILED[family]?.includes(what)) return 'program';

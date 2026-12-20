@@ -339,7 +339,7 @@ chrome.on('error', e => {
         return JSON.stringify({ text, notStarted });
     })()`);
     check('a program the browser will not load says it could not be started',
-        (() => { const r = JSON.parse(unstarted ?? '{}'); return r.notStarted === true && r.text.startsWith('[the program could not be started: '); })(), unstarted);
+        (() => { const r = JSON.parse(unstarted ?? '{}'); return r.notStarted === 'module/CompileError' && r.text.startsWith('[the program could not be started: '); })(), unstarted);
 
     await ev(`document.getElementById('run').click(); true`);
 

@@ -837,7 +837,7 @@ export async function createPlayground({
                 compiled,
                 ran: Math.round(performance.now() - ran),
                 threw: Boolean(produced.error),
-                notStarted: produced.notStarted === true,
+                notStarted: produced.notStarted ?? null,
                 stopped: produced.stopped === true,
                 target: 'wasm'
             });

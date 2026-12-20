@@ -235,7 +235,7 @@ check('a page counts entries and exits', landing?.entries === 1 && landing?.exit
         hit('k', '/rosetta/x', 0), hit('k', 'mini-ide-analyser/rosetta-task-page/connected'),
         hit('k', 'mini-ide-analyser/rosetta-task-page/dropped', 1, '2026-10-20 10:03:01'),
         hit('k', '/syntax', 0, '2026-10-20 10:03:31'), hit('k', 'site-time/30s-2m', 1, '2026-10-20 10:04:10'),
-        hit('l', '/rosetta/x', 0), hit('l', 'mini-ide-result/rosetta-task-page/not-started'),
+        hit('l', '/rosetta/x', 0), hit('l', 'mini-ide-result/rosetta-task-page/not-started/module/CompileError'),
         // The service never came up, and the reader left at once: still trouble.
         hit('i', '/repl/', 0), hit('i', 'repl-analyser/unavailable', 1, '2026-10-20 10:02:01'),
         hit('i', 'repl-time/under-10s', 1, '2026-10-20 10:02:02'),
