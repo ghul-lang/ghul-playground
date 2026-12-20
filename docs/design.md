@@ -244,13 +244,11 @@ requests can go: `web/wwwroot/http-origins.js` lists the sites, over HTTPS only.
 
 - The page gives the list to the runtime's loader as the program starts
   (`http_origins`), and the loader refuses a request to any other address
-  without sending it. The program can't read or change the list. If the page
-  gives no list, nothing is allowed.
+  without sending it. The program can't change the list. If the page doesn't
+  give one, every request is refused.
 - Redirects aren't followed. A browser follows one without saying where it goes,
   so following it could reach a site that isn't on the list.
-- Requests carry no cookies, passwords the browser holds, or referrer. That
-  matters for this site's own pages behind a password, which share the program's
-  origin.
+- Requests don't carry cookies, saved passwords or a referrer.
 
 The list is in the playground because the rule is about the playground's
 visitors. The loader allows any address if it isn't given a list, which is right
