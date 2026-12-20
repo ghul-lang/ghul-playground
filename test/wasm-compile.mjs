@@ -4,24 +4,28 @@
 // the service does not know is refused; a .NET compile of the same source is
 // still an assembly; a repeat is answered from the cache; a program that
 // draws with ghul.raster writes its picture; a program that runs its tests
-// with ghul.testing finds and runs them; and the assembly view of a wasm
+// with ghul.testing finds and runs them; a program that uses ghul-net fetches
+// from a server here; and the assembly view of a wasm
 // build is the program's WAT, marked with its source lines.
 //
 // Needs the compiler (GHUL_COMPILER_DLL, or the newest in the NuGet cache) and
 // the library sources: GHUL_RUNTIME_SOURCE_DIR and GHUL_RUNTIME_SOURCE_VERSION. The drawing is checked where
 // GHUL_RASTER_SOURCE_DIR and GHUL_RASTER_SOURCE_VERSION name raster's sources,
 // and the tests where GHUL_TESTING_SOURCE_DIR and GHUL_TESTING_SOURCE_VERSION
-// name testing's.
+// name testing's, and the fetch where GHUL_NET_SOURCE_DIR and
+// GHUL_NET_SOURCE_VERSION name ghul-net's.
 //
 //   node test/wasm-compile.mjs
 
-const { spawn, execFileSync } = await import('child_process');
+const { spawn, execFile, execFileSync } = await import('child_process');
+const { promisify } = await import('util');
+const http = await import('http');
 const { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } = await import('fs');
 const { tmpdir } = await import('os');
 const path = await import('path');
 const { fileURLToPath } = await import('url');
 
-const { libraryArguments, usesRaster, usesTesting } = await import('../shared/wasm-libraries.js');
+const { libraryArguments, usesNet, usesRaster, usesTesting } = await import('../shared/wasm-libraries.js');
 
 let failures = 0;
 const check = (what, ok, detail = '') => {
@@ -55,6 +59,10 @@ check('a program naming Testing uses it', usesTesting('use Testing\n') && usesTe
 check('a program that does not name it does not',
     !usesTesting('use IO.Std.write_line\n') && !usesTesting('let testing = 1\nlet Testings = 2'));
 
+check('a program naming one of ghul-net\'s namespaces uses it',
+    usesNet('use Net.Http\n') && usesNet('use Net\nlet r = Http.get(url)'));
+check('a program that only names the runtime\'s Net does not', !usesNet('use Net\nlet l = Tcp.listen(0)'));
+
 const PORT = 5096;
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cacheDir = mkdtempSync(path.join(tmpdir(), 'wasm-compile-test-'));
@@ -85,6 +93,8 @@ const DRAWING = 'use Raster.IMAGE\n\nentry() is\n    let image = IMAGE(40, 30)\n
 const TESTED = '@@rtti()\nuse Testing\n\nclass Checks is\n    init() is si\n\n' +
     '    @test()\n    adds() is\n        assert 1 + 1 == 2\n    si\nsi\n\n' +
     'entry(arguments: string[]) -> int => RUNNER.run(DISCOVERY.tests(), arguments)\n';
+const FETCHING = 'use default\nuse Net.Http\n\nentry(args: string[]) -> Concurrency.Future is\n' +
+    '    let response = (await get(args[0]))!\n    write_line("{response.status} {response.text}")\nsi\n';
 
 try {
     for (let i = 0; ; i++) {
@@ -193,6 +203,40 @@ try {
             } finally {
                 rmSync(run, { recursive: true, force: true });
             }
+        }
+    }
+
+    if (process.env.GHUL_NET_SOURCE_DIR) {
+        const fetching = await post({ source: FETCHING, target: 'wasm' });
+
+        check('a program that fetches compiles for wasm', fetching.status === 200 && fetching.result.ok,
+            JSON.stringify(fetching.result.diagnostics));
+
+        if (fetching.result.ok) {
+            const run = mkdtempSync(path.join(tmpdir(), 'wasm-compile-run-'));
+            const server = http.createServer((request, response) => response.end(`you asked for ${request.url}`));
+
+            try {
+                await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+                writeFileSync(path.join(run, 'main.wasm'), Buffer.from(fetching.result.module, 'base64'));
+                writeFileSync(path.join(run, 'main.mjs'), fetching.result.loader);
+
+                // Not the synchronous call: the server answers from this process.
+                const { stdout } = await promisify(execFile)('node',
+                    ['main.mjs', `http://127.0.0.1:${server.address().port}/page`], { cwd: run, encoding: 'utf8' });
+
+                check('it prints what the server sent', stdout === '200 you asked for /page\n', JSON.stringify(stdout));
+            } finally {
+                server.close();
+                rmSync(run, { recursive: true, force: true });
+            }
+        }
+
+        if (process.env.GHUL_LLVM) {
+            const native = await post({ source: FETCHING, target: 'llvm' }, '/compile/view');
+
+            check('its native listing does not need libcurl', native.status === 200 && native.result.ok
+                && native.result.text?.length > 0, JSON.stringify({ ...native.result, text: undefined }));
         }
     }
 

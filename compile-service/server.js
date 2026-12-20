@@ -561,9 +561,8 @@ async function compileWatView(source, scope) {
 // `ghul build` makes or 0 for one function per method with every line
 // marked. The compiler writes the whole module with its debug information;
 // ghul-llvm turns that into optimised IR or into assembly, and an unoptimised
-// IR listing is the compiler's own. The compiler still links an executable
-// beside the module, which nothing uses and nothing runs. The program's own
-// functions are those holding its code, read from the IR at the same level,
+// IR listing is the compiler's own. Nothing is linked, so a library that calls
+// a C library does not need it here. The program's own functions are those holding its code, read from the IR at the same level,
 // unless `scope` asks for everything.
 async function compileLlvmView(source, scope, language, optimise = 2) {
     const toolchain = await getToolchain();
@@ -576,7 +575,7 @@ async function compileLlvmView(source, scope, language, optimise = 2) {
         const libraries = wasm.forSource(source);
         const { command, args } = compilerCommand(toolchain, 'llvm');
 
-        args.push('--target', 'llvm', '--debug', ...libraries.args,
+        args.push('--target', 'llvm', '--debug', '--llvm-no-link', ...libraries.args,
             '--llvm-output', 'module.ll', '-o', 'main', 'main.ghul');
 
         const { error, stdout, stderr } = await runCompiler({ command, args }, directory, { GHUL_LLVM });

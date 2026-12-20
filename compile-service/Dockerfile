@@ -34,10 +34,11 @@ WORKDIR /home/playground
 # owned by this user, before the volume does.
 RUN mkdir -p /home/playground/results /home/playground/cells
 
-ARG GHUL_COMPILER_VERSION=96.4.10
-ARG GHUL_RUNTIME_VERSION=63.9.0
-ARG GHUL_RASTER_VERSION=1.1.14
+ARG GHUL_COMPILER_VERSION=96.10.2
+ARG GHUL_RUNTIME_VERSION=63.13.1
+ARG GHUL_RASTER_VERSION=1.2.0
 ARG GHUL_TESTING_VERSION=0.7.0
+ARG GHUL_NET_VERSION=0.4.0
 
 RUN dotnet tool install --tool-path /home/playground/tools \
         ghul.compiler --version "${GHUL_COMPILER_VERSION}" \
@@ -49,7 +50,7 @@ RUN dotnet tool install --tool-path /home/playground/tools \
 
 # The disassembler the assembly view runs over a compiled program, pinned like
 # the compiler: a new version can change the listing a reader is shown.
-ARG ILSPYCMD_VERSION=11.2.0.10050
+ARG ILSPYCMD_VERSION=11.3.0.10298
 
 RUN dotnet tool install --tool-path /home/playground/tools \
         ilspycmd --version "${ILSPYCMD_VERSION}"
@@ -65,23 +66,27 @@ RUN curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/ghul-runtime
  && curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/ghul-raster.tar.gz \
         https://github.com/ghul-lang/ghul-raster/archive/refs/tags/v${GHUL_RASTER_VERSION}.tar.gz \
  && curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/ghul-testing.tar.gz \
-        https://github.com/ghul-lang/ghul-testing/archive/refs/tags/v${GHUL_TESTING_VERSION}.tar.gz
+        https://github.com/ghul-lang/ghul-testing/archive/refs/tags/v${GHUL_TESTING_VERSION}.tar.gz \
+ && curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/ghul-net.tar.gz \
+        https://github.com/ghul-lang/ghul-net/archive/refs/tags/v${GHUL_NET_VERSION}.tar.gz
 
-RUN mkdir -p /home/playground/libraries/ghul-runtime /home/playground/libraries/ghul-raster /home/playground/libraries/ghul-testing \
+RUN mkdir -p /home/playground/libraries/ghul-runtime /home/playground/libraries/ghul-raster /home/playground/libraries/ghul-testing /home/playground/libraries/ghul-net \
  && tar -xzf /tmp/ghul-runtime.tar.gz --strip-components=1 -C /home/playground/libraries/ghul-runtime \
  && tar -xzf /tmp/ghul-raster.tar.gz --strip-components=1 -C /home/playground/libraries/ghul-raster \
  && tar -xzf /tmp/ghul-testing.tar.gz --strip-components=1 -C /home/playground/libraries/ghul-testing \
- && rm /tmp/ghul-runtime.tar.gz /tmp/ghul-raster.tar.gz /tmp/ghul-testing.tar.gz \
+ && tar -xzf /tmp/ghul-net.tar.gz --strip-components=1 -C /home/playground/libraries/ghul-net \
+ && rm /tmp/ghul-runtime.tar.gz /tmp/ghul-raster.tar.gz /tmp/ghul-testing.tar.gz /tmp/ghul-net.tar.gz \
  && test -f /home/playground/libraries/ghul-runtime/ghul-project.json \
  && test -f /home/playground/libraries/ghul-runtime/ghul-core/host/loader.mjs \
  && test -d /home/playground/libraries/ghul-raster/src \
- && test -d /home/playground/libraries/ghul-testing/src
+ && test -d /home/playground/libraries/ghul-testing/src \
+ && test -d /home/playground/libraries/ghul-net/src
 
 # The optimiser, assembler and linker an llvm build hands its module to,
 # which writes the native views' optimised IR and assembly: a release pinned
 # here by hand, with nothing else checking it, and verified against the sha256
 # published beside it.
-ARG GHUL_LLVM_VERSION=1.14.0
+ARG GHUL_LLVM_VERSION=1.18.0
 ARG GHUL_LLVM_TRIPLE=x86_64-unknown-linux-musl
 
 RUN mkdir -p /tmp/ghul-llvm \
@@ -131,7 +136,9 @@ ENV GHUL_COMPILER_DLL=/home/playground/tools/.store/ghul.compiler/${GHUL_COMPILE
     GHUL_RASTER_SOURCE_DIR=/home/playground/libraries/ghul-raster \
     GHUL_RASTER_SOURCE_VERSION=${GHUL_RASTER_VERSION} \
     GHUL_TESTING_SOURCE_DIR=/home/playground/libraries/ghul-testing \
-    GHUL_TESTING_SOURCE_VERSION=${GHUL_TESTING_VERSION}
+    GHUL_TESTING_SOURCE_VERSION=${GHUL_TESTING_VERSION} \
+    GHUL_NET_SOURCE_DIR=/home/playground/libraries/ghul-net \
+    GHUL_NET_SOURCE_VERSION=${GHUL_NET_VERSION}
 
 COPY --chown=playground:playground shared /home/playground/service/shared
 COPY --chown=playground:playground compile-service/*.js /home/playground/service/compile-service/

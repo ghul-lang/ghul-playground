@@ -135,8 +135,16 @@ The runner prints its results as TAP. On wasm the runner finds the tests
 through reflection, which `@@rtti()` turns on; .NET has it anyway.
 
 For wasm, each optional library's sources are added to a compile only when the
-program names its namespace, `Raster` or `Testing`, and an analyser for wasm
-always carries them.
+program names its namespace, such as `Raster` or `Testing`, and an analyser for
+wasm always carries them.
+
+## fetching from the web
+
+A wasm program can use `Net.Http` from
+[`ghul-net`](https://github.com/ghul-lang/ghul-net) to read addresses on the web.
+The reader's browser makes the requests, not the services, so a program can only
+read from a server that lets other sites' pages read it. `ghul-net` isn't a .NET
+library, so a program that uses it doesn't compile for .NET.
 
 ## opening and saving
 
