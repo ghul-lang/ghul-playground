@@ -5,7 +5,8 @@
 // still an assembly; a repeat is answered from the cache; a program that
 // draws with ghul.raster writes its picture; a program that runs its tests
 // with ghul.testing finds and runs them; a program that uses ghul-net fetches
-// from a server here; and the assembly view of a wasm
+// from a server here; a program that uses ghul-xml reads and selects from a
+// document; and the assembly view of a wasm
 // build is the program's WAT, marked with its source lines.
 //
 // Needs the compiler (GHUL_COMPILER_DLL, or the newest in the NuGet cache) and
@@ -14,7 +15,8 @@
 // and the tests where GHUL_TESTING_SOURCE_DIR and GHUL_TESTING_SOURCE_VERSION
 // name testing's, the fetch where GHUL_NET_SOURCE_DIR and
 // GHUL_NET_SOURCE_VERSION name ghul-net's, and the window where
-// GHUL_GUI_SOURCE_DIR and GHUL_GUI_SOURCE_VERSION name ghul-gui's.
+// GHUL_GUI_SOURCE_DIR and GHUL_GUI_SOURCE_VERSION name ghul-gui's, and the
+// document where GHUL_XML_SOURCE_DIR and GHUL_XML_SOURCE_VERSION name ghul-xml's.
 //
 //   node test/wasm-compile.mjs
 
@@ -26,7 +28,7 @@ const { tmpdir } = await import('os');
 const path = await import('path');
 const { fileURLToPath } = await import('url');
 
-const { libraryArguments, usesGui, usesNet, usesRaster, usesTesting } = await import('../shared/wasm-libraries.js');
+const { libraryArguments, usesGui, usesNet, usesRaster, usesTesting, usesXml } = await import('../shared/wasm-libraries.js');
 const { gl_worker } = await import('../web/wwwroot/gl-window.js');
 
 let failures = 0;
@@ -68,6 +70,9 @@ check('a program that only names the runtime\'s Net does not', !usesNet('use Net
 check('a program naming Gui uses ghul-gui, and one that does not name it does not',
     usesGui('use Gui\n') && !usesGui('use IO.Std.write_line\nlet Guide = 1'));
 
+check('a program naming Xml uses ghul-xml, and one that does not name it does not',
+    usesXml('use Xml\n') && usesXml('let d = Xml.parse(text)') && !usesXml('let XmlText = 1\nlet xml = 2'));
+
 const PORT = 5096;
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cacheDir = mkdtempSync(path.join(tmpdir(), 'wasm-compile-test-'));
@@ -100,6 +105,9 @@ const TESTED = '@@rtti()\nuse Testing\n\nclass Checks is\n    init() is si\n\n' 
     'entry(arguments: string[]) -> int => RUNNER.run(DISCOVERY.tests(), arguments)\n';
 const WINDOWED = 'use default\nuse Gui\n\nlet window = use open_gl_window("Window", 100, 100)!\n' +
     'window.gl.clear()\nwindow.show()\n';
+
+const READING = 'use default\n\nlet document = Xml.parse("<a><b n=\\"1\\"/><b n=\\"2\\"/></a>")!\n' +
+    'for b in document.select("//b[@n > 1]")! do\n    write_line(b.to_string())\nod\n';
 
 const FETCHING = 'use default\nuse Net.Http\n\nentry(args: string[]) -> Concurrency.Future is\n' +
     '    let response = (await get(args[0]))!\n    write_line("{response.status} {response.text}")\nsi\n';
@@ -271,6 +279,28 @@ try {
 
             check('its native listing does not need OpenGL', native.status === 200 && native.result.ok
                 && native.result.text?.length > 0, JSON.stringify({ ...native.result, text: undefined }));
+        }
+    }
+
+    if (process.env.GHUL_XML_SOURCE_DIR) {
+        const reading = await post({ source: READING, target: 'wasm' });
+
+        check('a program that reads XML compiles for wasm', reading.status === 200 && reading.result.ok,
+            JSON.stringify(reading.result.diagnostics));
+
+        if (reading.result.ok) {
+            const run = mkdtempSync(path.join(tmpdir(), 'wasm-compile-run-'));
+
+            try {
+                writeFileSync(path.join(run, 'main.wasm'), Buffer.from(reading.result.module, 'base64'));
+                writeFileSync(path.join(run, 'main.mjs'), reading.result.loader);
+
+                const output = execFileSync('node', ['main.mjs'], { cwd: run, encoding: 'utf8' });
+
+                check('it prints the element it selected', output === '<b n="2"/>\n', JSON.stringify(output));
+            } finally {
+                rmSync(run, { recursive: true, force: true });
+            }
         }
     }
 

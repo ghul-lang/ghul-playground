@@ -1,4 +1,4 @@
-// The compiler, runtime, raster, testing, ghul-net and ghul-gui versions are written in several places
+// The compiler, runtime, raster, testing, ghul-net, ghul-gui and ghul-xml versions are written in several places
 // each, and every copy of one has to say the same thing.
 //
 // The services compile user code against one runtime and the browser loads
@@ -65,7 +65,8 @@ for (const image of ['compile-service/Dockerfile', 'analyse-service/Dockerfile']
         ['raster', 'GHUL_RASTER_VERSION'],
         ['testing', 'GHUL_TESTING_VERSION'],
         ['net', 'GHUL_NET_VERSION'],
-        ['gui', 'GHUL_GUI_VERSION']
+        ['gui', 'GHUL_GUI_VERSION'],
+        ['xml', 'GHUL_XML_VERSION']
     ]) {
         const match = text.match(new RegExp(`^ARG ${arg}=(.+)$`, 'm'));
 
@@ -80,7 +81,7 @@ for (const image of ['compile-service/Dockerfile', 'analyse-service/Dockerfile']
 
 let failed = false;
 
-for (const what of ['compiler', 'runtime', 'raster', 'testing', 'net', 'gui']) {
+for (const what of ['compiler', 'runtime', 'raster', 'testing', 'net', 'gui', 'xml']) {
     const found = sites.filter(s => s.what === what);
     const versions = [...new Set(found.map(s => s.version))];
 

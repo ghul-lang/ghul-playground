@@ -149,6 +149,13 @@ Code and httpbin.org. The playground refuses a request to any other site.
 The reader's browser sends the requests, not the services. `ghul-net` isn't a
 .NET library, so a program that uses it doesn't compile for .NET.
 
+## reading and writing XML
+
+A wasm program can use `Xml` from
+[`ghul-xml`](https://github.com/ghul-lang/ghul-xml) to parse, search, change and
+write XML. `ghul-xml` isn't offered to .NET programs here, so a program that
+uses it doesn't compile for .NET.
+
 ## drawing with OpenGL
 
 A wasm program can open a window with `open_gl_window` from
