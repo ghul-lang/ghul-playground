@@ -5,8 +5,8 @@
 // so every file, the .NET runtime and the services are reached there and shared
 // with the playground page rather than served twice. The base is relative, so
 // it holds under any prefix that keeps the two directories side by side. It has
-// to come first in <head>, before the import map and the preload the build
-// fills in, which resolve against it.
+// to come first in <head>, before the import map the build fills in, which
+// resolves against it.
 //
 //   node scripts/repl-entry.js <published wwwroot>
 //

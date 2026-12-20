@@ -15,7 +15,8 @@ export const ROSETTA_CODE_ROOT = 'https://raw.githubusercontent.com/ghul-lang/gh
 const ROSETTA_CODE = `${ROSETTA_CODE_ROOT}tasks`;
 
 // The corpus's index, regenerated on every change to it. Each program's entry
-// says, among other things, whether it runs on the wasm target.
+// says, among other things, whether it runs on the wasm target and which of
+// the optional files it has.
 const ROSETTA_CODE_INDEX = 'https://raw.githubusercontent.com/ghul-lang/ghul-rosetta-code/index/index.json';
 
 // Where ghul.dev describes a task, alongside the other solutions.
@@ -23,6 +24,7 @@ const ROSETTA_EXPLORER = 'https://ghul.dev/rosetta';
 
 const GHUL_EXAMPLES_ROOT = 'https://raw.githubusercontent.com/ghul-lang/ghul-examples/main/';
 const GHUL_EXAMPLES = `${GHUL_EXAMPLES_ROOT}examples`;
+const GHUL_EXAMPLES_INDEX = 'https://raw.githubusercontent.com/ghul-lang/ghul-examples/index/index.json';
 
 // Where ghul.dev shows the examples, one program to a page.
 const GHUL_EXAMPLES_PAGES = 'https://ghul.dev/examples';
@@ -50,8 +52,7 @@ const COLLECTIONS = {
                 files: `${directory}/playground-files`,
                 arguments: `${directory}/run.args`,
                 root: ROSETTA_CODE_ROOT,
-                // Where to ask whether this program runs on wasm, and under
-                // what id the index knows it.
+                // The index that describes this program, and the id it has there.
                 index: ROSETTA_CODE_INDEX,
                 id: part ? `${slug}/${part}` : slug,
                 about: `${ROSETTA_CODE}/${slug}/task.json`,
@@ -81,6 +82,8 @@ const COLLECTIONS = {
                 files: `${directory}/playground-files`,
                 arguments: `${directory}/run.args`,
                 root: GHUL_EXAMPLES_ROOT,
+                index: GHUL_EXAMPLES_INDEX,
+                id: part ? `${topic}/${part}` : topic,
                 // no file names an example's title, so it is made from its directory names
                 title: part ? `${words(topic)}: ${words(part)}` : words(topic),
                 page: `${GHUL_EXAMPLES_PAGES}/${page}`
@@ -147,19 +150,28 @@ export async function loadProgram(request, fetchImpl = fetch) {
     let manifest;
     let about;
     let runArgs;
-    let wasmIndex = Promise.resolve(null);
+    let index;
+
+    // Most programs have none of the optional files, and the browser logs an
+    // error for each one that isn't there, so only those the index lists are
+    // fetched.
+    const loadOptional = async () => {
+        index = await indexFor(request, get);
+
+        const has = optionalFiles(index, request.id);
+
+        return Promise.all([
+            get(has.unsupported && request.unsupported),
+            get(has.files && request.files),
+            get(has.arguments && request.arguments)
+        ]);
+    };
 
     try {
-        // Asked alongside the program's own files rather than after them, so
-        // the index costs a run no time of its own.
-        wasmIndex = indexFor(request, get);
-
-        [source, unsupported, manifest, about, runArgs] = await Promise.all([
+        [source, about, [unsupported, manifest, runArgs]] = await Promise.all([
             get(request.source),
-            get(request.unsupported),
-            get(request.files),
             get(request.about),
-            get(request.arguments)
+            loadOptional()
         ]);
     } catch (e) {
         throw new Error(`could not load ${request.name}: ${e.message}`);
@@ -218,18 +230,18 @@ export async function loadProgram(request, fetchImpl = fetch) {
         arguments: runArgs.ok ? argumentsFromFile(await runArgs.text()) : [],
         firstOutputMs: timing('first_output_ms'),
         runMs: timing('run_ms'),
-        wasm: wasmFlag(await wasmIndex, request.id),
-        native: nativeFlag(await wasmIndex, request.id),
-        indexed: indexed(await wasmIndex, request.id),
+        wasm: wasmFlag(index, request.id),
+        native: nativeFlag(index, request.id),
+        indexed: indexed(index, request.id),
         ...(error ? { error } : {})
     };
 }
 
 const indexes = new Map();
 
-// The collection's index, which says which programs run on the wasm target.
-// Read once per page and shared by every program loaded from it; one that
-// cannot be read answers null, which runs everything on .NET.
+// The collection's index. Read once per page and shared by every program loaded
+// from it; one that cannot be read answers null, which runs everything on .NET
+// and has every optional file asked for.
 function indexFor(request, get) {
     if (!request.index) return Promise.resolve(null);
 
@@ -246,6 +258,34 @@ function indexFor(request, get) {
     }
 
     return indexes.get(request.index);
+}
+
+// Which of a program's optional files to fetch. ghul-examples lists their names.
+// ghul-rosetta-code gives what is in them, with `playground` false where there
+// is a playground-unsupported file. A file the index says nothing about is
+// fetched, in case it is there.
+function optionalFiles(index, id) {
+    const programs = [
+        ...(index?.tasks ?? []).flatMap(task => task.parts ?? []),
+        ...(index?.topics ?? []).flatMap(topic => topic.pieces ?? [])
+    ];
+
+    const program = programs.find(program => program.id === id);
+    const names = program?.optional_files;
+
+    if (Array.isArray(names)) {
+        return {
+            unsupported: names.includes('playground-unsupported'),
+            files: names.includes('playground-files'),
+            arguments: names.includes('run.args')
+        };
+    }
+
+    return {
+        unsupported: program?.playground !== true,
+        files: program?.files?.length !== 0,
+        arguments: program?.args?.length !== 0
+    };
 }
 
 // The flag for one program in an index: its part's `wasm`, found by id.

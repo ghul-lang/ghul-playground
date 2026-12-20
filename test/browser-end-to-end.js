@@ -155,6 +155,13 @@ chrome.on('error', e => {
     // Requests the browser has paused for the test to answer, by URL.
     const intercepted = new Map();
 
+    // Those of them the test had no answer for, which the page was told are
+    // not there.
+    const notFound = [];
+
+    // What the browser warned of: a preload nothing used among them.
+    const warnings = [];
+
     // Exceptions a check raises on purpose, which are not failures.
     let expectedExceptions = 0;
 
@@ -162,6 +169,7 @@ chrome.on('error', e => {
         const m = JSON.parse(e.data);
         if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
         if (m.method === 'Fetch.requestPaused') answerIntercepted(m.params);
+        if (m.method === 'Log.entryAdded') warnings.push(m.params.entry.text);
         if (m.method === 'Runtime.exceptionThrown' && expectedExceptions > 0) {
             expectedExceptions--;
         } else if (m.method === 'Runtime.exceptionThrown') {
@@ -181,6 +189,8 @@ chrome.on('error', e => {
     // fetch needs to be allowed to read the answer.
     function answerIntercepted({ requestId, request }) {
         const body = intercepted.get(request.url);
+
+        if (body === undefined) notFound.push(request.url);
 
         ws.send(JSON.stringify({
             id: ++id,
@@ -210,6 +220,7 @@ chrome.on('error', e => {
 
     await cmd('Runtime.enable');
     await cmd('Page.enable');
+    await cmd('Log.enable');
 
     // The token lives in the playground origin's storage, which is where a
     // reader would have entered it.
@@ -1190,9 +1201,11 @@ chrome.on('error', e => {
     // what the corpus happens to hold today. `cannot-run` is what a task
     // carrying playground-unsupported looks like from the index: the generator
     // writes that file's absence as this flag, and the strip reads the flag.
+    const part = (id, heading, more = {}) =>
+        ({ id, heading, playground: true, images: [], files: [], args: [], ...more });
+
     const task = (slug, title, tags, parts) => ({
-        slug, title, tags, images: [], playground: true,
-        parts: parts ?? [{ id: slug, heading: null, playground: true, images: [] }]
+        slug, title, tags, images: [], playground: true, parts: parts ?? [part(slug, null)]
     });
 
     const INDEX = {
@@ -1200,15 +1213,17 @@ chrome.on('error', e => {
         tags: { files: 'reads or writes a file' },
         showcase: ['show-off'],
         tasks: [
-            task('reads-files', 'Reads files', ['files']),
+            task('reads-files', 'Reads files', ['files'], [part('reads-files', null,
+                { files: [{ name: 'words.txt', path: 'data/words.txt' }, { name: 'notes.txt', path: 'tasks/reads-files/notes.txt' }] })]),
+            task('takes-args', 'Takes args', [], [part('takes-args', null, { args: ['-c', 'alpha beta', '"quoted"'] })]),
             task('related-one', 'Related one', ['files']),
             task('related-two', 'Related two', ['files']),
             { ...task('cannot-run', 'Cannot run', ['files']), playground: false,
-              parts: [{ id: 'cannot-run', heading: null, playground: false, images: [] }] },
+              parts: [part('cannot-run', null, { playground: false })] },
             task('show-off', 'Show off', ['strings']),
             task('two-parts', 'Two parts', ['files'], [
-                { id: 'two-parts/01-first', heading: 'The first way', playground: true, images: [] },
-                { id: 'two-parts/02-second', heading: 'The second way', playground: true, images: [] }
+                part('two-parts/01-first', 'The first way'),
+                part('two-parts/02-second', 'The second way')
             ])
         ]
     };
@@ -1429,6 +1444,36 @@ chrome.on('error', e => {
         await cards());
 
     await cmd('Emulation.clearDeviceMetricsOverride');
+
+    // --- the files most tasks don't have -----------------------------------
+
+    // The index says which of them a task has, so only those are asked for.
+    intercepted.set(`${TASKS}tasks/cannot-run/playground-unsupported`, 'it needs a socket\n');
+
+    const opensAsking = async (name, text) => {
+        notFound.length = 0;
+        await cmd('Page.navigate', { url: new URL(`rosetta-code/${name}`, BASE).toString() });
+
+        return await ranSaying(text);
+    };
+
+    check('a task with none of the optional files runs', await opensAsking('related-one', 'related-one'));
+    check('and nothing is asked for that is not there', notFound.length === 0, JSON.stringify(notFound));
+    check('a task with arguments runs with them', await opensAsking('takes-args', '[alpha beta]'));
+    check('and asks for no other optional file', notFound.length === 0, JSON.stringify(notFound));
+    check('a task with files reads them', await opensAsking('reads-files', 'from the notes'));
+    check('and asks for no other optional file', notFound.length === 0, JSON.stringify(notFound));
+    check('a task that cannot run says why',
+        await opensAsking('cannot-run', 'This program does not run in the playground: it needs a socket'));
+    check('and asks for no other optional file', notFound.length === 0, JSON.stringify(notFound));
+
+    // The browser warns a few seconds after a page that preloads something it
+    // then doesn't use has loaded.
+    await sleep(8000);
+
+    const unused = warnings.filter(text => text.includes('preloaded using link preload'));
+
+    check('no page preloads a file it does not use', unused.length === 0, JSON.stringify(unused));
 
     await cmd('Fetch.disable');
 
