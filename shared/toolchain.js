@@ -17,13 +17,19 @@ const path = require('path');
 //
 // What may be named is what cannot reach the network, another process,
 // native code, or code generated at run time. So `System.Net.Http` stays
-// out - it is the browser's fetch, which makes every visitor's browser a
-// network egress under our origin - and so do the rest of `System.Net`,
+// out - it is the browser's fetch, and would let a program send requests
+// anywhere from every visitor's browser, under our origin - and so do the
+// rest of `System.Net`,
 // `System.Diagnostics.Process`, `System.Data`, `System.Reflection.Emit`
 // and `System.Linq.Expressions`.
 // `System.Runtime.InteropServices.JavaScript` would let a program script
 // the hosting page, and it is the one exclusion that matters to anyone but
 // the author.
+//
+// A program compiled for wasm can send HTTP requests through ghul-net, but only
+// to the sites web/wwwroot/http-origins.js lists. The loader that runs the
+// program holds it to the list; nothing would hold a .NET program to one, which
+// is why the same thing is not offered there.
 //
 // This does NOT deny the filesystem: `System.Runtime` type-forwards the
 // `System.IO` surface and cannot be dropped, so `IO.File.read_all_text`
