@@ -238,9 +238,10 @@ errors the build does not, or miss errors the build reports.
 ## requests from a program
 
 A wasm program can use `Net.Http` from `ghul-net`. The visitor's browser sends
-the requests, and a link to a program in one of the playground's collections
-runs it as the page opens. So the playground, not the program, decides where
-requests can go: `web/wwwroot/http-origins.js` lists the sites, over HTTPS only.
+the requests, and when someone follows a link to a program in one of the
+playground's collections, the page runs it as it opens. So the playground, not
+the program, decides where requests can go: `web/wwwroot/http-origins.js` lists
+the sites, over HTTPS only.
 
 - The page gives the list to the runtime's loader as the program starts
   (`http_origins`), and the loader refuses a request to any other address
@@ -251,8 +252,8 @@ requests can go: `web/wwwroot/http-origins.js` lists the sites, over HTTPS only.
 - Requests don't carry cookies, saved passwords or a referrer.
 
 The list is in the playground because the rule is about the playground's
-visitors. The loader allows any address if it isn't given a list, which is right
-for a program run under Node.
+visitors. The loader allows any address if it isn't given a list, so a program
+run under Node can reach any site.
 
 ## access tokens
 
