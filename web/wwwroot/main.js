@@ -251,9 +251,15 @@ const DOWNLOAD_ICON =
 // they are rather than laid out afresh, so the pane neither flickers nor moves.
 let shownImages = [];
 
+// The window the program opened, which is shown before its pictures, and the
+// one the pane was last laid out with.
+let shownWindow = null;
+let laidOutWindow = null;
+
 function showImages(list) {
-    if (list.length && list.length === shownImages.length
-        && list.every((image, at) => image.name === shownImages[at].name)) {
+    if (list.length === shownImages.length
+        && list.every((image, at) => image.name === shownImages[at].name)
+        && shownWindow === laidOutWindow) {
         list.forEach((image, at) => {
             const shown = shownImages[at];
 
@@ -267,22 +273,25 @@ function showImages(list) {
     }
 
     shownImages = [];
+    laidOutWindow = shownWindow;
 
-    imagesToggle.hidden = list.length === 0;
-    imagesCount.textContent = list.length > 1 ? String(list.length) : '';
+    const tiles = list.length + (shownWindow ? 1 : 0);
 
-    if (!list.length) {
+    imagesToggle.hidden = tiles === 0;
+    imagesCount.textContent = tiles > 1 ? String(tiles) : '';
+
+    if (!tiles) {
         imagesPane.hidden = true;
         imagesGrid.replaceChildren();
         return;
     }
 
-    imagesTitle.textContent = list.length === 1 ? 'Image' : `${list.length} images`;
+    imagesTitle.textContent = tiles > 1 ? `${tiles} images` : shownWindow ? 'Window' : 'Image';
 
     // Roughly square: with four drawings, two rows of two uses a window far
     // better than one row of four does. The floor keeps a tile worth looking
     // at once there are enough of them for that to bite.
-    const across = Math.ceil(Math.sqrt(list.length));
+    const across = Math.ceil(Math.sqrt(tiles));
 
     imagesGrid.style.setProperty('--tile', `${Math.max(18, 60 / across)}rem`);
 
@@ -290,7 +299,7 @@ function showImages(list) {
     // them out down: one gets the pane, four get a quarter of it each.
     imagesGrid.style.setProperty('--shelf', `${Math.max(24, 68 / across)}vh`);
 
-    imagesGrid.replaceChildren(...list.map(image => {
+    imagesGrid.replaceChildren(...(shownWindow ? [shownWindow.figure] : []), ...list.map(image => {
         const figure = document.createElement('figure');
 
         const frame = document.createElement('div');
@@ -337,6 +346,72 @@ function showImages(list) {
     }));
 
     imagesPane.hidden = false;
+}
+
+// --- the window this program opened --------------------------------------
+
+// Shows a window as one of the pictures, and answers the canvas the program
+// draws it on. The last picture stays when the window closes, as a picture
+// that a program writes does, until the next run.
+function openWindow(title, width, height, askToClose) {
+    // A window that this one replaces, in a program that opens one after
+    // another.
+    removeWindow();
+
+    const figure = document.createElement('figure');
+
+    figure.className = 'window';
+    figure.style.setProperty('--aspect', width / height);
+
+    const frame = document.createElement('div');
+
+    frame.className = 'frame';
+
+    const canvas = document.createElement('canvas');
+
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', title);
+    frame.append(canvas);
+
+    const caption = document.createElement('figcaption');
+    const name = document.createElement('span');
+
+    name.textContent = title;
+
+    const close = document.createElement('button');
+
+    close.textContent = 'Close window';
+    close.title = 'Ask the program to close its window';
+    close.addEventListener('click', () => {
+        count('action', 'close-window');
+        askToClose();
+    });
+
+    caption.append(name, close);
+    figure.append(frame, caption);
+
+    shownWindow = { figure, canvas, close };
+    showImages(shownImages.map(({ name, url }) => ({ name, url })));
+    imagesPane.hidden = false;
+
+    // A program can go on drawing until the reader leaves, so it has worked
+    // once its window opens.
+    runShowedOutput = true;
+    countFirstOutput();
+    countOutcome('compiled-ok');
+
+    return canvas;
+}
+
+function onWindowClosed() {
+    shownWindow?.close.remove();
+}
+
+// A browser keeps only so many of these at once, and drops the oldest, so one
+// that is finished with is given up.
+function removeWindow() {
+    shownWindow?.canvas.getContext('webgl')?.getExtension('WEBGL_lose_context')?.loseContext();
+    shownWindow = null;
 }
 
 imagesToggle.addEventListener('click', () => { imagesPane.hidden = !imagesPane.hidden; });
@@ -726,6 +801,9 @@ const playground = await createPlayground({
     },
 
     onImages: showImages,
+    onRunStarted: removeWindow,
+    openWindow,
+    onWindowClosed,
 
     // Where the next run goes is the reader's choice for their own program,
     // with both targets in view and the one the next run uses marked; for a

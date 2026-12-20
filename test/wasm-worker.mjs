@@ -24,6 +24,7 @@ const { resolveWasmLibraries } = await import('../shared/wasm-libraries.js');
 const { unhandledException, needsDotnet, wasmSupported } = await import('../web/wwwroot/wasm-support.js');
 const { inputBuffer, supplyInput } = await import('../web/wwwroot/wasm-input.js');
 const { startFailure } = await import('../web/wwwroot/wasm-run.js');
+const { gl_page } = await import('../web/wwwroot/gl-window.js');
 const { LiveOutput } = await import('../web/wwwroot/live-output.js');
 const { wasmFlag, dataFilePaths } = await import('../web/wwwroot/collections.js').catch(() => ({}));
 
@@ -150,10 +151,23 @@ entry() is
 si
 `;
 
+// A program that opens an OpenGL window.
+const WINDOW_SOURCE = `use default
+use Gui
+
+case open_gl_window("Window", 100, 100)
+when failed: Ghul.Result.ERROR[GLWindow, IO.Error] then write_line("refused: {failed.error}")
+else write_line("opened")
+esac
+`;
+
 const work = mkdtempSync(path.join(tmpdir(), 'wasm-worker-test-'));
 
 const workerScript = pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)),
     '../web/wwwroot/wasm-worker.js')).href;
+
+const glScript = pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)),
+    '../web/wwwroot/gl-window.js')).href;
 
 // The browser globals the worker script uses, then the script itself.
 const shim = `
@@ -162,7 +176,8 @@ const shim = `
     globalThis.postMessage = message => parentPort.postMessage(message);
     parentPort.on('message', data => self.onmessage({ data }));
     const { wasmWorker } = await import(${JSON.stringify(workerScript)});
-    wasmWorker();
+    const { gl_worker } = await import(${JSON.stringify(glScript)});
+    wasmWorker(gl_worker);
     parentPort.postMessage({ type: 'loaded' });
 `;
 
@@ -207,7 +222,7 @@ async function compileAndRun(name, source, lines = [], needs = null, startFiles 
 
     writeFileSync(path.join(work, `${name}.ghul`), source);
 
-    execFileSync('dotnet', [compiler, '--target', 'wasm', ...wasm.args,
+    execFileSync('dotnet', [compiler, '--target', 'wasm', ...wasm.forSource(source).args,
         '-o', path.join(work, `${name}.wasm`), path.join(work, `${name}.ghul`)], { stdio: 'inherit' });
 
     const loader = readFileSync(path.join(work, `${name}.mjs`), 'utf8');
@@ -220,9 +235,14 @@ async function compileAndRun(name, source, lines = [], needs = null, startFiles 
     let output = '';
     let asked = 0;
 
+    // A page that doesn't show windows.
+    const glWindow = gl_page({ open: () => null });
+
     const code = await new Promise((resolve, reject) => {
         worker.on('error', reject);
         worker.on('message', message => {
+            if (glWindow.receive(message)) return;
+
             switch (message.type) {
                 case 'loaded':
                     worker.postMessage({
@@ -331,6 +351,14 @@ try {
         const temp = await compileAndRun('temp', TEMP_SOURCE, [], 'input_file_count', {});
         check('the temporary directory exists and holds what is written there', temp.output === 'true kept\n', JSON.stringify(temp.output));
         check('it ended normally', temp.code === 0, String(temp.code));
+    }
+
+    if (process.env.GHUL_GUI_SOURCE_DIR) {
+        const refused = await compileAndRun('window', WINDOW_SOURCE);
+
+        check('a program opening a window on a page without one is told so',
+            refused.output.startsWith('refused: ') && refused.output.includes('there is no display') && refused.code === 0,
+            JSON.stringify(refused));
     }
 } finally {
     rmSync(work, { recursive: true, force: true });

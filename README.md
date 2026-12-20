@@ -149,6 +149,17 @@ Code and httpbin.org. The playground refuses a request to any other site.
 The reader's browser sends the requests, not the services. `ghul-net` isn't a
 .NET library, so a program that uses it doesn't compile for .NET.
 
+## drawing with OpenGL
+
+A wasm program can open a window with `open_gl_window` from
+[`ghul-gui-gl`](https://github.com/ghul-lang/ghul-gui#drawing-with-opengl). The
+window is a canvas beside the program's pictures, and the page draws on it with
+WebGL. **Close window** gives the program a `CLOSE` event, the only event it can
+get here. [docs/design.md](docs/design.md#a-window-for-a-program) has the details.
+
+`ghul-gui` isn't a .NET library, so a program that uses it doesn't compile for
+.NET.
+
 ## opening and saving
 
 **File** opens a `.ghul` file from the reader's machine and saves back to it,

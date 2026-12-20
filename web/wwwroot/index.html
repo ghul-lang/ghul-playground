@@ -573,7 +573,8 @@
        better but cannot be done: the width below is a percentage of the frame,
        so a frame sized to its contents would size the drawing to itself, and
        every drawing would come out at its own pixel size. */
-    #images-grid img {
+    #images-grid img,
+    #images-grid canvas {
       display: block;
       width: min(100%, calc(var(--shelf, 70vh) * var(--aspect, 1.5)));
       height: auto;
@@ -583,7 +584,8 @@
     /* Small: half the shelf, so the code around the picture stays readable
        and the picture reads as something on top of it rather than instead of
        it. */
-    #images[data-size="small"] #images-grid img {
+    #images[data-size="small"] #images-grid img,
+    #images[data-size="small"] #images-grid canvas {
       width: min(60%, calc(var(--shelf, 70vh) * 0.5 * var(--aspect, 1.5)));
     }
 
@@ -595,7 +597,8 @@
 
     #images[data-size="actual"] #images-grid .frame { justify-content: flex-start; }
 
-    #images[data-size="actual"] #images-grid img {
+    #images[data-size="actual"] #images-grid img,
+    #images[data-size="actual"] #images-grid canvas {
       width: auto;
       max-width: none;
       flex: none;
@@ -612,6 +615,10 @@
 
     #images-grid figcaption button { padding: 0.15rem 0.4rem; color: inherit; }
     #images-grid figcaption svg { width: 13px; height: 13px; fill: currentColor; display: block; }
+
+    #images-grid .window figcaption { justify-content: center; }
+    #images-grid .window figcaption > * { padding: 0.15rem 0.4rem; background: var(--bg); }
+    #images-grid .window figcaption button { border: 1px solid var(--border); }
 
   </style>
 

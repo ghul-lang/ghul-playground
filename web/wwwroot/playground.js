@@ -217,6 +217,12 @@ export async function createPlayground({
     // another way says false.
     terminalInput = true,
     onImages = () => { },
+    // Called as each run starts, before anything from the last one is cleared.
+    onRunStarted = () => { },
+    // Where a wasm program's OpenGL window goes; see wasm-run.js. A page that
+    // doesn't offer one leaves the program without a display.
+    openWindow = null,
+    onWindowClosed = () => { },
     onDiagnostics = () => { },
     onStatus = () => { },
     onAnalyser = () => { },
@@ -543,6 +549,7 @@ export async function createPlayground({
     // `note` is a line shown above the program's output, which is how a run
     // that had to fall back from wasm to .NET says so.
     async function run(args = [], { forceDotnet = false, note = '' } = {}) {
+        onRunStarted();
         onOutput(note);
         onImages([]);
 
@@ -801,6 +808,8 @@ export async function createPlayground({
             args: args ?? [],
             files,
             terminalInput,
+            openWindow,
+            onWindowClosed,
             onOutput: text => {
                 live.feed(text.slice(fed));
                 fed = text.length;

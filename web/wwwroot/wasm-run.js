@@ -3,17 +3,18 @@
 // input handed to it a line at a time, and stopping it by terminating the
 // worker, which works whatever the program is doing.
 
+import { gl_page, gl_worker } from './gl-window.js';
 import { HTTP_ORIGINS } from './http-origins.js';
 import { inputBuffer, supplyInput } from './wasm-input.js';
 import { unhandledException } from './wasm-support.js';
 import { wasmWorker } from './wasm-worker.js';
 
-// The worker's script, made once from the function's own source. See
+// The worker's script, made once from the functions' own source. See
 // wasm-worker.js for why it is a blob rather than the file.
 let workerUrl = null;
 
 function workerScript() {
-    workerUrl ??= URL.createObjectURL(new Blob([`(${wasmWorker.toString()})();\n`], { type: 'text/javascript' }));
+    workerUrl ??= URL.createObjectURL(new Blob([`(${wasmWorker.toString()})(${gl_worker.toString()});\n`], { type: 'text/javascript' }));
 
     return workerUrl;
 }
@@ -55,7 +56,13 @@ export const startFailure = (step, name) =>
 // true where the page has a box to type into, false for a page that supplies
 // input another way. Standard output and error always are, since the output
 // pane is a display, as a terminal would be.
-export function runWasm({ module, loader, args = [], files: inputFiles = [], terminalInput = true, onOutput = () => { }, onInput = () => { } }) {
+//
+// `openWindow(title, width, height, askToClose)` is called when the program
+// opens an OpenGL window, and answers the canvas to draw it on.
+// `askToClose()` asks the program to close it. Without `openWindow` the
+// program is told there is no display. `onWindowClosed` is called when the
+// program closes its window or ends.
+export function runWasm({ module, loader, args = [], files: inputFiles = [], terminalInput = true, onOutput = () => { }, onInput = () => { }, openWindow = null, onWindowClosed = () => { } }) {
     const worker = new Worker(workerScript());
     const input = inputBuffer();
 
@@ -73,8 +80,16 @@ export function runWasm({ module, loader, args = [], files: inputFiles = [], ter
 
     const done = new Promise(resolve => { settle = resolve; });
 
+    const glWindow = gl_page({
+        open: (title, width, height) =>
+            openWindow?.(title, width, height, () => glWindow.ask_to_close()) ?? null,
+        closed: () => onWindowClosed()
+    });
+
     const finish = result => {
         worker.terminate();
+        glWindow.stop();
+        onWindowClosed();
 
         if (waiting) {
             waiting = false;
@@ -107,6 +122,8 @@ export function runWasm({ module, loader, args = [], files: inputFiles = [], ter
 
     worker.onmessage = ({ data }) => {
         heard = true;
+
+        if (glWindow.receive(data)) return;
 
         switch (data.type) {
             case 'output': {

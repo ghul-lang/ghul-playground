@@ -12,8 +12,9 @@
 // the library sources: GHUL_RUNTIME_SOURCE_DIR and GHUL_RUNTIME_SOURCE_VERSION. The drawing is checked where
 // GHUL_RASTER_SOURCE_DIR and GHUL_RASTER_SOURCE_VERSION name raster's sources,
 // and the tests where GHUL_TESTING_SOURCE_DIR and GHUL_TESTING_SOURCE_VERSION
-// name testing's, and the fetch where GHUL_NET_SOURCE_DIR and
-// GHUL_NET_SOURCE_VERSION name ghul-net's.
+// name testing's, the fetch where GHUL_NET_SOURCE_DIR and
+// GHUL_NET_SOURCE_VERSION name ghul-net's, and the window where
+// GHUL_GUI_SOURCE_DIR and GHUL_GUI_SOURCE_VERSION name ghul-gui's.
 //
 //   node test/wasm-compile.mjs
 
@@ -25,7 +26,8 @@ const { tmpdir } = await import('os');
 const path = await import('path');
 const { fileURLToPath } = await import('url');
 
-const { libraryArguments, usesNet, usesRaster, usesTesting } = await import('../shared/wasm-libraries.js');
+const { libraryArguments, usesGui, usesNet, usesRaster, usesTesting } = await import('../shared/wasm-libraries.js');
+const { gl_worker } = await import('../web/wwwroot/gl-window.js');
 
 let failures = 0;
 const check = (what, ok, detail = '') => {
@@ -63,6 +65,9 @@ check('a program naming one of ghul-net\'s namespaces uses it',
     usesNet('use Net.Http\n') && usesNet('use Net\nlet r = Http.get(url)'));
 check('a program that only names the runtime\'s Net does not', !usesNet('use Net\nlet l = Tcp.listen(0)'));
 
+check('a program naming Gui uses ghul-gui, and one that does not name it does not',
+    usesGui('use Gui\n') && !usesGui('use IO.Std.write_line\nlet Guide = 1'));
+
 const PORT = 5096;
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cacheDir = mkdtempSync(path.join(tmpdir(), 'wasm-compile-test-'));
@@ -93,6 +98,9 @@ const DRAWING = 'use Raster.IMAGE\n\nentry() is\n    let image = IMAGE(40, 30)\n
 const TESTED = '@@rtti()\nuse Testing\n\nclass Checks is\n    init() is si\n\n' +
     '    @test()\n    adds() is\n        assert 1 + 1 == 2\n    si\nsi\n\n' +
     'entry(arguments: string[]) -> int => RUNNER.run(DISCOVERY.tests(), arguments)\n';
+const WINDOWED = 'use default\nuse Gui\n\nlet window = use open_gl_window("Window", 100, 100)!\n' +
+    'window.gl.clear()\nwindow.show()\n';
+
 const FETCHING = 'use default\nuse Net.Http\n\nentry(args: string[]) -> Concurrency.Future is\n' +
     '    let response = (await get(args[0]))!\n    write_line("{response.status} {response.text}")\nsi\n';
 
@@ -236,6 +244,32 @@ try {
             const native = await post({ source: FETCHING, target: 'llvm' }, '/compile/view');
 
             check('its native listing does not need libcurl', native.status === 200 && native.result.ok
+                && native.result.text?.length > 0, JSON.stringify({ ...native.result, text: undefined }));
+        }
+    }
+
+    if (process.env.GHUL_GUI_SOURCE_DIR) {
+        const drawing = await post({ source: WINDOWED, target: 'wasm' });
+
+        check('a program that opens an OpenGL window compiles for wasm', drawing.status === 200 && drawing.result.ok,
+            JSON.stringify(drawing.result.diagnostics));
+
+        if (drawing.result.ok) {
+            const imports = WebAssembly.Module.imports(await WebAssembly.compile(
+                Buffer.from(drawing.result.module, 'base64'), { builtins: ['js-string'] }));
+
+            const called = imports.filter(i => i.module === 'ghul:extern').map(i => i.name);
+            const supplied = gl_worker(() => { });
+            const missing = called.filter(name => typeof supplied[name] !== 'function');
+
+            check('the page supplies every function the window calls', called.length > 0 && missing.length === 0,
+                JSON.stringify({ called: called.length, missing }));
+        }
+
+        if (process.env.GHUL_LLVM) {
+            const native = await post({ source: WINDOWED, target: 'llvm' }, '/compile/view');
+
+            check('its native listing does not need OpenGL', native.status === 200 && native.result.ok
                 && native.result.text?.length > 0, JSON.stringify({ ...native.result, text: undefined }));
         }
     }

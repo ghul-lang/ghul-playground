@@ -104,6 +104,8 @@ const sites = ['127.0.0.1', 'localhost'].includes(new URL(BASE).hostname) ? star
 
 const chrome = spawn(CHROME, [
     '--headless=new', '--no-sandbox', '--disable-gpu',
+    // Without a GPU, WebGL is drawn by the processor only where it's asked to be.
+    '--enable-unsafe-swiftshader',
     ...(sites?.flags ?? []),
     // For a run against a stand-in for production, such as nginx in a container
     // answering for ghul.dev on another port: a JSON array, since a flag can
@@ -2426,6 +2428,99 @@ chrome.on('error', e => {
         }
         check('Stop ends a busy wasm program without reloading the page', stopped);
 
+        // A program that opens an OpenGL window draws on a canvas in the
+        // picture pane, until it is asked to close the window or is stopped.
+        const drawing = ['use default', 'use Gui', '',
+            'VERTEX: string => "attribute vec2 position; uniform float turn; varying float shade; '
+                + 'void main() {{ shade = turn; gl_Position = vec4(position, 0.0, 1.0); }}"',
+            'FRAGMENT: string => "precision mediump float; varying float shade; '
+                + 'void main() {{ gl_FragColor = vec4(1.0, shade, 0.0, 1.0); }}"', '',
+            'let window = use open_gl_window("Test window", 120, 80)!',
+            'let gl = window.gl',
+            'let program = gl.create_program(VERTEX, FRAGMENT)',
+            'let corners = gl.create_buffer([-1.0, -1.0, 3.0, -1.0, -1.0, 3.0])',
+            'let frame mut = 0', '',
+            'gl.use_program(program)',
+            'gl.vertex_attribute(gl.attribute_location(program, "position"), corners, 2, 2, 0)', '',
+            'do',
+            '    frame = frame + 1',
+            '    gl.uniform(gl.uniform_location(program, "turn"), double(frame % 100) / 100.0)',
+            '    gl.clear()',
+            '    gl.draw(DrawMode.TRIANGLES, 0, 3)',
+            '    window.show()',
+            '    if window.next_event(0) =~ Event.CLOSE then break fi',
+            'od', '',
+            'write_line("closed")', ''].join('\n');
+
+        const canvasPixel = `(() => {
+            const canvas = document.querySelector('#images:not([hidden]) #images-grid canvas');
+
+            if (!canvas) return null;
+
+            const copy = document.createElement('canvas');
+
+            copy.width = canvas.width;
+            copy.height = canvas.height;
+
+            const context = copy.getContext('2d');
+
+            context.drawImage(canvas, 0, 0);
+
+            return JSON.stringify([canvas.width, canvas.height, ...context.getImageData(60, 40, 1, 1).data]);
+        })()`;
+
+        const startDrawing = async () => {
+            await ev(`document.getElementById('run').click(); true`);
+
+            const seen = new Set();
+
+            for (let i = 0; i < 240 && seen.size < 4; i++) {
+                const pixel = await ev(canvasPixel);
+
+                if (pixel && JSON.parse(pixel)[2] === 255) seen.add(pixel);
+
+                await sleep(100);
+            }
+
+            return [...seen].map(pixel => JSON.parse(pixel));
+        };
+
+        const labelled = async wanted => {
+            for (let i = 0; i < 40; i++) {
+                if (await ev(`document.getElementById('run-label').textContent`) === wanted) return true;
+                await sleep(250);
+            }
+
+            return false;
+        };
+
+        await ev(`window.notReloaded = true; monaco.editor.getModels()[0].setValue(${JSON.stringify(drawing)}); true`);
+        await sleep(1000);
+
+        const drawn = await startDrawing();
+
+        check('a wasm program draws moving pictures in a window',
+            drawn.length >= 4 && drawn.every(([width, height, red, , blue]) =>
+                width === 120 && height === 80 && red === 255 && blue === 0),
+            JSON.stringify(drawn));
+
+        await ev(`[...document.querySelectorAll('#images-grid figcaption button')].find(b => b.textContent === 'Close window').click(); true`);
+
+        check('closing its window lets the program finish',
+            await labelled('Run') && (await ev(`document.getElementById('output').innerText`)).includes('closed'),
+            JSON.stringify(await ev(`document.getElementById('output').innerText`)));
+
+        check('the last picture stays, with no window left to close',
+            JSON.parse(await ev(canvasPixel) ?? '[]')[2] === 255
+                && !(await ev(`document.getElementById('images-grid').textContent`)).includes('Close window'));
+
+        const again = await startDrawing();
+
+        await ev(`document.getElementById('run').click(); true`);
+
+        check('Stop ends a program that is drawing, without reloading the page',
+            again.length >= 4 && await labelled('Run') && await ev('window.notReloaded === true'));
+
         // A socket program compiles for wasm, and in a browser every
         // connection is refused with the reason: a page cannot open one.
         const connects = ['use IO.Std.write_line;', 'use Net;', 'use IO.Error;', '',
@@ -2446,6 +2541,10 @@ chrome.on('error', e => {
         await sleep(1000);
 
         const connectsOn = await runFor('refused:');
+
+        check('the next run takes the window away',
+            await ev(`document.getElementById('images').hidden && !document.querySelector('#images-grid canvas')`));
+
         const refused = await ev(`document.getElementById('output').innerText`);
         check('a wasm program opening a connection is told a browser cannot',
             connectsOn.endsWith('on WebAssembly')
