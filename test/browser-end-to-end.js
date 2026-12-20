@@ -12,6 +12,7 @@
 // puts it. Drives it over the DevTools protocol rather than through a test
 // framework, so it has no dependencies of its own.
 
+const http = require('http');
 const { spawn, execFileSync } = require('child_process');
 const { startNginxStandIn } = require('./nginx-stand-in');
 
@@ -2362,6 +2363,37 @@ chrome.on('error', e => {
             connectsOn.endsWith('on WebAssembly')
                 && refused.includes('refused: a program running in a browser cannot open network connections'),
             JSON.stringify({ ranOn: connectsOn, output: refused.trim() }));
+
+        // A program that fetches reads a server on another origin if the
+        // server allows it, and is told why not if it doesn't.
+        const server = http.createServer((request, response) => {
+            if (request.url === '/open') response.setHeader('Access-Control-Allow-Origin', '*');
+            response.end('from another origin');
+        });
+
+        await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+
+        const other = `http://127.0.0.1:${server.address().port}`;
+        const fetches = ['use IO.Std.write_line', 'use Net.Http', '',
+            'entry() -> Concurrency.Future is',
+            `    write_line("open: {(await get("${other}/open"))!.text}")`,
+            `    let closed = await get("${other}/closed")`,
+            '    if let failed: Ghul.Result.ERROR[Response, IO.Error] = closed then',
+            '        write_line("closed: {failed.error}")',
+            '    fi',
+            'si', ''].join('\n');
+
+        await ev(`monaco.editor.getModels()[0].setValue(${JSON.stringify(fetches)}); true`);
+        await sleep(1000);
+
+        const fetchesOn = await runFor('closed:');
+        const fetched = await ev(`document.getElementById('output').innerText`);
+
+        server.close();
+        check('a wasm program fetches from a server that allows it, and only from one that does',
+            fetchesOn.endsWith('on WebAssembly') && fetched.includes('open: from another origin')
+                && fetched.includes("doesn't let other sites' pages read it"),
+            JSON.stringify({ ranOn: fetchesOn, output: fetched.trim() }));
 
         // The mini-IDE as ghul.dev frames it runs a wasm program in a Worker
         // too. The dev host isolates only its own root, so a frame of

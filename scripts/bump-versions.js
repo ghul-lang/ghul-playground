@@ -200,6 +200,11 @@ function bumpLlvm(version) {
     bumpImageArg('ghul-llvm', 'GHUL_LLVM_VERSION', ['compile-service/Dockerfile'], version);
 }
 
+// ghul-net is a source library with no package, so only the images name it.
+function bumpNet(version) {
+    bumpImageArg('ghul-net', 'GHUL_NET_VERSION', ['compile-service/Dockerfile', 'analyse-service/Dockerfile'], version);
+}
+
 function bumpIlspy(version) {
     bumpImageArg('ilspycmd', 'ILSPYCMD_VERSION', ['compile-service/Dockerfile'], version);
 }
@@ -236,6 +241,7 @@ async function main() {
         runtime: flagValue('--runtime'),
         raster: flagValue('--raster'),
         testing: flagValue('--testing'),
+        net: flagValue('--net'),
         llvm: flagValue('--llvm'),
         repl: flagValue('--repl'),
         ilspy: flagValue('--ilspy'),
@@ -248,6 +254,7 @@ async function main() {
             runtime: () => latestPublished('ghul.runtime'),
             raster: () => latestPublished('ghul.raster'),
             testing: () => latestPublished('ghul.testing'),
+            net: () => latestRelease('ghul-lang/ghul-net'),
             llvm: () => latestRelease('ghul-lang/ghul-llvm'),
             repl: () => latestPublished('ghul.repl'),
             ilspy: () => latestPublished('ilspycmd'),
@@ -272,6 +279,7 @@ async function main() {
         console.log(`runtime:         ${reference(web, 'ghul\\.runtime')}`);
         console.log(`raster:          ${reference(web, 'ghul\\.raster')}`);
         console.log(`testing:         ${reference(web, 'ghul\\.testing')}`);
+        console.log(`ghul-net:        ${arg(compile, 'GHUL_NET_VERSION')}`);
         console.log(`ghul-llvm:       ${arg(compile, 'GHUL_LLVM_VERSION')}`);
         console.log(`ghul.repl:       ${reference(runner, 'ghul\\.repl')}`);
         console.log(`ilspycmd:        ${arg(compile, 'ILSPYCMD_VERSION')}`);
@@ -284,6 +292,7 @@ async function main() {
     if (wanted.runtime) bumpRuntime(wanted.runtime);
     if (wanted.raster) bumpLibrary('raster', 'ghul.raster', 'GHUL_RASTER_VERSION', wanted.raster);
     if (wanted.testing) bumpLibrary('testing', 'ghul.testing', 'GHUL_TESTING_VERSION', wanted.testing);
+    if (wanted.net) bumpNet(wanted.net);
     if (wanted.llvm) bumpLlvm(wanted.llvm);
     if (wanted.repl) bumpRepl(wanted.repl);
     if (wanted.ilspy) bumpIlspy(wanted.ilspy);

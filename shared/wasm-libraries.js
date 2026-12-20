@@ -15,7 +15,8 @@
 // ghul-raster, for a program that draws, and ghul-testing, for a program that
 // finds and runs its tests, are optional libraries: each one's sources at the
 // tag of the package the .NET build references, every .ghul file under its
-// src/. Raster roughly doubles what a compile reads, so an optional library is
+// src/. ghul-net, for a program that fetches from the web, is the same but has
+// no package, so a program that uses it is only for wasm. Raster roughly doubles what a compile reads, so an optional library is
 // only added for a program that names its namespace.
 
 const { readdir } = require('fs/promises');
@@ -68,11 +69,18 @@ function usesTesting(source) {
     return /\bTesting\b/.test(source);
 }
 
+// Whether a program uses ghul-net: one of its namespaces, which are all inside
+// the runtime's own Net, so that name alone does not say.
+function usesNet(source) {
+    return /\bNet\b/.test(source) && /\b(Http|Ftp|Smtp)\b/.test(source);
+}
+
 // The optional libraries: the variables naming each one's sources, and the
 // test for whether a program needs it.
 const OPTIONAL = [
     { name: 'ghul-raster', directory: 'GHUL_RASTER_SOURCE_DIR', version: 'GHUL_RASTER_SOURCE_VERSION', uses: usesRaster },
-    { name: 'ghul-testing', directory: 'GHUL_TESTING_SOURCE_DIR', version: 'GHUL_TESTING_SOURCE_VERSION', uses: usesTesting }
+    { name: 'ghul-testing', directory: 'GHUL_TESTING_SOURCE_DIR', version: 'GHUL_TESTING_SOURCE_VERSION', uses: usesTesting },
+    { name: 'ghul-net', directory: 'GHUL_NET_SOURCE_DIR', version: 'GHUL_NET_SOURCE_VERSION', uses: usesNet }
 ];
 
 // The runtime's sources are both trees' `src/**/*.ghul`, as its root
@@ -144,4 +152,4 @@ async function resolveWasmLibraries(environment = process.env) {
     return { ...runtimeOnly, everything, forSource };
 }
 
-module.exports = { ghulFilesUnder, libraryArguments, resolveWasmLibraries, usesRaster, usesTesting };
+module.exports = { ghulFilesUnder, libraryArguments, resolveWasmLibraries, usesNet, usesRaster, usesTesting };
