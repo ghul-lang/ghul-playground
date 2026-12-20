@@ -15,8 +15,10 @@ running and embedding it.
 The server compiles the source and sends the assembly back to the browser. The
 browser loads and runs it. The server never runs what it compiles.
 
-This is the main design decision. A .NET runtime in the browser has no host
-filesystem, and no network beyond what the page already has. What it has in
+This is the main design decision. A program in the browser has no host
+filesystem, and can reach the network in one way only: a wasm program can send
+HTTP requests to the sites in `web/wwwroot/http-origins.js`. See
+[requests from a program](#requests-from-a-program). What it has in
 place of a filesystem is one of its own, in the page's memory, which is emptied
 with the tab: `IO.File.write_all_bytes` writes there and reads back, and
 nothing a program writes exists anywhere but the tab that ran it. A program
@@ -218,8 +220,8 @@ change what the server is exposed to.
 
 Two things are left out. `System.Runtime.InteropServices.JavaScript` would let
 a program script the page that hosts it. `System.Net.Http` maps to the
-browser's `fetch`, which would let a program make requests from every visitor's
-browser under this origin.
+browser's `fetch`, which would let a program send requests to any address from
+every visitor's browser, under this origin.
 
 The list does not exclude the filesystem. `System.Runtime` forwards the
 `System.IO` types and cannot be left out, so `IO.File` always compiles. This is
@@ -232,6 +234,26 @@ type's members as missing. Some entries are there only for this reason.
 
 Both services read the same list. If they differed, the editor would show
 errors the build does not, or miss errors the build reports.
+
+## requests from a program
+
+A wasm program can use `Net.Http` from `ghul-net`. The visitor's browser sends
+the requests, and when someone follows a link to a program in one of the
+playground's collections, the page runs it as it opens. So the playground, not
+the program, decides where requests can go: `web/wwwroot/http-origins.js` lists
+the sites, over HTTPS only.
+
+- The page gives the list to the runtime's loader as the program starts
+  (`http_origins`), and the loader refuses a request to any other address
+  without sending it. The program can't change the list. If the page doesn't
+  give one, every request is refused.
+- Redirects aren't followed. A browser follows one without saying where it goes,
+  so following it could reach a site that isn't on the list.
+- Requests don't carry cookies, saved passwords or a referrer.
+
+The list is in the playground because the rule is about the playground's
+visitors. The loader allows any address if it isn't given a list, so a program
+run under Node can reach any site.
 
 ## access tokens
 

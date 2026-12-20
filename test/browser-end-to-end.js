@@ -12,7 +12,10 @@
 // puts it. Drives it over the DevTools protocol rather than through a test
 // framework, so it has no dependencies of its own.
 
-const http = require('http');
+const https = require('https');
+const { mkdtempSync, readFileSync, rmSync } = require('fs');
+const { tmpdir } = require('os');
+const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const { startNginxStandIn } = require('./nginx-stand-in');
 
@@ -55,8 +58,53 @@ function check(what, ok, detail = '') {
     log(`${ok ? 'ok  ' : 'FAIL'}  ${what}${detail ? `  ${detail}` : ''}`);
 }
 
+// Stands in for the sites a program sends requests to, so the test needs
+// neither them nor the network: Chrome is told that their names are this
+// machine, and to accept the certificate. Only for a page served from this
+// machine, since Chrome doesn't let a public page reach a local address.
+function startSites(port) {
+    const directory = mkdtempSync(path.join(tmpdir(), 'ghul-playground-sites-'));
+
+    try {
+        execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2',
+            '-subj', '/CN=httpbin.org', '-keyout', path.join(directory, 'key'), '-out', path.join(directory, 'cert')],
+            { stdio: 'ignore' });
+
+        const reached = [];
+        const server = https.createServer({
+            key: readFileSync(path.join(directory, 'key')),
+            cert: readFileSync(path.join(directory, 'cert'))
+        }, (request, response) => {
+            reached.push(`${request.headers.host}${request.url}`);
+            response.setHeader('Access-Control-Allow-Origin', '*');
+
+            if (request.url === '/redirect') {
+                response.writeHead(302, { location: 'https://elsewhere.example/redirected' });
+            }
+
+            response.end(`from ${request.headers.host}`);
+        });
+
+        server.listen(port, '127.0.0.1');
+        server.unref();
+
+        return {
+            reached,
+            flags: [
+                `--host-resolver-rules=MAP httpbin.org:443 127.0.0.1:${port}, MAP elsewhere.example:443 127.0.0.1:${port}`,
+                '--ignore-certificate-errors'
+            ]
+        };
+    } finally {
+        rmSync(directory, { recursive: true, force: true });
+    }
+}
+
+const sites = ['127.0.0.1', 'localhost'].includes(new URL(BASE).hostname) ? startSites(PORT + 1) : null;
+
 const chrome = spawn(CHROME, [
     '--headless=new', '--no-sandbox', '--disable-gpu',
+    ...(sites?.flags ?? []),
     // For a run against a stand-in for production, such as nginx in a container
     // answering for ghul.dev on another port: a JSON array, since a flag can
     // hold spaces.
@@ -1058,7 +1106,13 @@ chrome.on('error', e => {
     check('a framed panel runs its task on arrival', framedOutput.includes('count 3'),
         JSON.stringify(framedOutput.trim()));
 
-    const framedCounted = JSON.parse(await inFrame(`JSON.stringify(window.counted ?? [])`) ?? '[]');
+    // The result is counted as the run ends, which is after its output appears.
+    let framedCounted = [];
+    for (let i = 0; i < 20; i++) {
+        framedCounted = JSON.parse(await inFrame(`JSON.stringify(window.counted ?? [])`) ?? '[]');
+        if (framedCounted.some(p => p.startsWith('mini-ide-result/'))) break;
+        await sleep(250);
+    }
 
     check('and counts the run and its result, saying which page it was on',
         framedCounted.some(p => /^mini-ide-run\/rosetta-task-page\//.test(p))
@@ -2364,36 +2418,46 @@ chrome.on('error', e => {
                 && refused.includes('refused: a program running in a browser cannot open network connections'),
             JSON.stringify({ ranOn: connectsOn, output: refused.trim() }));
 
-        // A program that fetches reads a server on another origin if the
-        // server allows it, and is told why not if it doesn't.
-        const server = http.createServer((request, response) => {
-            if (request.url === '/open') response.setHeader('Access-Control-Allow-Origin', '*');
-            response.end('from another origin');
-        });
+        // A program can send requests to the sites http-origins.js lists and
+        // nowhere else, by a redirect or otherwise. Both names here lead to
+        // the stand-in, which notes what reached it.
+        if (!sites) {
+            log('skip  requests from a program: the page is not served from this machine');
+        } else {
+            const asks = (name, url) => [
+                `    let ${name} = await get("${url}")`,
+                `    if let failed: Ghul.Result.ERROR[Response, IO.Error] = ${name} then`,
+                `        write_line("${name}: {failed.error}")`,
+                '    else',
+                `        write_line("${name}: {${name}!.text}")`,
+                '    fi'
+            ];
+            const fetches = ['use IO.Std.write_line', 'use Net.Http', '',
+                'entry() -> Concurrency.Future is',
+                ...asks('listed', 'https://httpbin.org/listed'),
+                ...asks('unlisted', 'https://elsewhere.example/unlisted'),
+                ...asks('insecure', 'http://httpbin.org/insecure'),
+                ...asks('own_site', `${new URL(BASE).origin}/`),
+                ...asks('redirected', 'https://httpbin.org/redirect'),
+                '    write_line("asked")',
+                'si', ''].join('\n');
 
-        await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+            await ev(`monaco.editor.getModels()[0].setValue(${JSON.stringify(fetches)}); true`);
+            await sleep(1000);
 
-        const other = `http://127.0.0.1:${server.address().port}`;
-        const fetches = ['use IO.Std.write_line', 'use Net.Http', '',
-            'entry() -> Concurrency.Future is',
-            `    write_line("open: {(await get("${other}/open"))!.text}")`,
-            `    let closed = await get("${other}/closed")`,
-            '    if let failed: Ghul.Result.ERROR[Response, IO.Error] = closed then',
-            '        write_line("closed: {failed.error}")',
-            '    fi',
-            'si', ''].join('\n');
+            const fetchesOn = await runFor('asked');
+            const fetched = await ev(`document.getElementById('output').innerText`);
+            const line = name => fetched.split('\n').find(l => l.startsWith(`${name}: `)) ?? '';
+            const refused = name => line(name).includes('requests are only allowed here to https://rosettacode.org and https://httpbin.org');
 
-        await ev(`monaco.editor.getModels()[0].setValue(${JSON.stringify(fetches)}); true`);
-        await sleep(1000);
-
-        const fetchesOn = await runFor('closed:');
-        const fetched = await ev(`document.getElementById('output').innerText`);
-
-        server.close();
-        check('a wasm program fetches from a server that allows it, and only from one that does',
-            fetchesOn.endsWith('on WebAssembly') && fetched.includes('open: from another origin')
-                && fetched.includes("doesn't let other sites' pages read it"),
-            JSON.stringify({ ranOn: fetchesOn, output: fetched.trim() }));
+            check('a wasm program can send a request to a listed site',
+                fetchesOn.endsWith('on WebAssembly') && line('listed') === 'listed: from httpbin.org', fetched.trim());
+            check('a request to any other address is refused, with the sites it can use',
+                refused('unlisted') && refused('insecure') && refused('own_site'));
+            check('a redirect is not followed', line('redirected').includes("redirects aren't followed here"));
+            check('nothing that was refused was sent',
+                sites.reached.join(' ') === 'httpbin.org/listed httpbin.org/redirect', sites.reached.join(' '));
+        }
 
         // The mini-IDE as ghul.dev frames it runs a wasm program in a Worker
         // too. The dev host isolates only its own root, so a frame of

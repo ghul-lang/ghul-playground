@@ -2,8 +2,9 @@
 // that stopping it is terminating the worker.
 //
 // The page sends one message: the module, the loader the compiler wrote for
-// it, the program's arguments, the files it starts with, and a shared buffer
-// standard input arrives through. The worker answers with each piece the program writes, each file
+// it, the program's arguments, the files it starts with, the sites it can send
+// HTTP requests to, and a shared buffer standard input arrives through. The
+// worker answers with each piece the program writes, each file
 // it writes, a request whenever the program waits for input, and the exit
 // status once it ends. Messages arrive in the order they were sent, so a
 // file always reaches the page before the output that names it.
@@ -27,7 +28,7 @@ export function wasmWorker() {
     const INPUT_SLOTS = 4;
 
     self.onmessage = async ({ data }) => {
-        const { module, loader, args, files, input, terminal } = data;
+        const { module, loader, args, files, httpOrigins, input, terminal } = data;
 
         const control = new Int32Array(input, 0, INPUT_SLOTS);
         const text = new Uint16Array(input, INPUT_SLOTS * 4);
@@ -68,6 +69,9 @@ export function wasmWorker() {
                 files,
                 env: {},
                 terminal,
+                // No list would let requests go anywhere, so none is sent
+                // without one.
+                http_origins: httpOrigins ?? [],
                 stdin,
                 stdout: piece => postMessage({ type: 'output', stream: 'stdout', text: piece }),
                 stderr: piece => postMessage({ type: 'output', stream: 'stderr', text: piece }),

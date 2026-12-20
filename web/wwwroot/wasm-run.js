@@ -3,6 +3,7 @@
 // input handed to it a line at a time, and stopping it by terminating the
 // worker, which works whatever the program is doing.
 
+import { HTTP_ORIGINS } from './http-origins.js';
 import { inputBuffer, supplyInput } from './wasm-input.js';
 import { unhandledException } from './wasm-support.js';
 import { wasmWorker } from './wasm-worker.js';
@@ -126,6 +127,7 @@ export function runWasm({ module, loader, args = [], files: inputFiles = [], ter
         loader,
         args,
         files: Object.fromEntries(inputFiles.map(({ name, bytes }) => [name, bytes])),
+        httpOrigins: HTTP_ORIGINS,
         input,
         terminal: { stdin: terminalInput, stdout: true, stderr: true }
     });

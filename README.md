@@ -141,10 +141,13 @@ wasm always carries them.
 ## fetching from the web
 
 A wasm program can use `Net.Http` from
-[`ghul-net`](https://github.com/ghul-lang/ghul-net) to read addresses on the web.
-The reader's browser makes the requests, not the services, so a program can only
-read from a server that lets other sites' pages read it. `ghul-net` isn't a .NET
-library, so a program that uses it doesn't compile for .NET.
+[`ghul-net`](https://github.com/ghul-lang/ghul-net) to send requests to Rosetta
+Code and httpbin.org. The playground refuses a request to any other site.
+[`web/wwwroot/http-origins.js`](web/wwwroot/http-origins.js) lists the sites, and
+[docs/design.md](docs/design.md#requests-from-a-program) says why there's a list.
+
+The reader's browser sends the requests, not the services. `ghul-net` isn't a
+.NET library, so a program that uses it doesn't compile for .NET.
 
 ## opening and saving
 
