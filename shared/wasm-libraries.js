@@ -18,7 +18,8 @@
 // src/. ghul-net, for a program that fetches from the web, is the same but has
 // no package, so a program that uses it is only for wasm. So is ghul-gui, for
 // a program that opens a window: its src/, and the OpenGL library in its gl/,
-// which need ghul-raster too. Raster roughly doubles what a compile reads, so an optional library is
+// which need ghul-raster too. ghul-xml, for a program that reads or writes
+// XML, is another with no package. Raster roughly doubles what a compile reads, so an optional library is
 // only added for a program that names its namespace.
 
 const { readdir } = require('fs/promises');
@@ -83,6 +84,11 @@ function usesGui(source) {
     return /\bGui\b/.test(source);
 }
 
+// Whether a program uses ghul-xml, by the name of its namespace.
+function usesXml(source) {
+    return /\bXml\b/.test(source);
+}
+
 // The optional libraries: the variables naming each one's sources, where its
 // root is under that directory if not at the top, and the test for whether a
 // program needs it. The compiler refuses a root that is inside another, so the
@@ -92,7 +98,8 @@ const OPTIONAL = [
     { name: 'ghul-testing', directory: 'GHUL_TESTING_SOURCE_DIR', version: 'GHUL_TESTING_SOURCE_VERSION', uses: usesTesting },
     { name: 'ghul-net', directory: 'GHUL_NET_SOURCE_DIR', version: 'GHUL_NET_SOURCE_VERSION', uses: usesNet },
     { name: 'ghul-gui', directory: 'GHUL_GUI_SOURCE_DIR', within: 'src', version: 'GHUL_GUI_SOURCE_VERSION', uses: usesGui },
-    { name: 'ghul-gui-gl', directory: 'GHUL_GUI_SOURCE_DIR', within: 'gl/src', version: 'GHUL_GUI_SOURCE_VERSION', uses: usesGui }
+    { name: 'ghul-gui-gl', directory: 'GHUL_GUI_SOURCE_DIR', within: 'gl/src', version: 'GHUL_GUI_SOURCE_VERSION', uses: usesGui },
+    { name: 'ghul-xml', directory: 'GHUL_XML_SOURCE_DIR', version: 'GHUL_XML_SOURCE_VERSION', uses: usesXml }
 ];
 
 // The runtime's sources are both trees' `src/**/*.ghul`, as its root
@@ -164,4 +171,4 @@ async function resolveWasmLibraries(environment = process.env) {
     return { ...runtimeOnly, everything, forSource };
 }
 
-module.exports = { ghulFilesUnder, libraryArguments, resolveWasmLibraries, usesGui, usesNet, usesRaster, usesTesting };
+module.exports = { ghulFilesUnder, libraryArguments, resolveWasmLibraries, usesGui, usesNet, usesRaster, usesTesting, usesXml };
