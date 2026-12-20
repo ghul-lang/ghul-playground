@@ -255,6 +255,33 @@ The list is in the playground because the rule is about the playground's
 visitors. The loader allows any address if it isn't given a list, so a program
 run under Node can reach any site.
 
+## a window for a program
+
+A wasm program can open a window and draw on it with OpenGL, through
+`ghul-gui-gl`. The window is a canvas in the picture pane.
+
+The program's worker doesn't draw. It sends its drawing calls to the page, and
+the page makes them on a WebGL context. If the worker draws on a canvas of its
+own and sends the picture, Chrome's memory grows by about 30 MB a second,
+because the worker never returns to its event loop.
+
+`web/wwwroot/gl-window.js` has both halves. It's a copy of `gl/host/browser.mjs` from
+the `ghul-gui` release that the services compile against, and CI checks that the
+two are the same. It's copied, not downloaded as the site is built, so that a
+change to code that runs in the page is reviewed here.
+
+A program can't draw faster than the page: `show()` waits until the page has
+drawn all but one of the pictures it was sent. But a slow shader slows the whole
+tab, including the **Stop** button, because the page does the drawing. The
+browser ends a shader that runs for too long, and then the program gets a
+`CLOSE` event.
+
+A program can only make the calls that `gl-window.js` lists. They can't read the
+canvas back or reach the rest of the page.
+
+The embedded editor on ghul.dev doesn't show windows, so there
+`open_gl_window` returns `IO.Error.UNSUPPORTED`.
+
 ## access tokens
 
 The playground on ghul.dev runs without access tokens. Anyone can use it. Its

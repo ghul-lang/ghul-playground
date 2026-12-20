@@ -41,6 +41,7 @@ ARG GHUL_RUNTIME_VERSION=63.14.0
 ARG GHUL_RASTER_VERSION=1.2.0
 ARG GHUL_TESTING_VERSION=0.7.0
 ARG GHUL_NET_VERSION=0.4.0
+ARG GHUL_GUI_VERSION=1.1.0
 
 # Installing as a tool seeds the package cache, which is where the service
 # finds the compiler dll; it does not need to be on PATH, because each
@@ -66,19 +67,23 @@ RUN curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/ghul-runtime
  && curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/ghul-testing.tar.gz \
         https://github.com/ghul-lang/ghul-testing/archive/refs/tags/v${GHUL_TESTING_VERSION}.tar.gz \
  && curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/ghul-net.tar.gz \
-        https://github.com/ghul-lang/ghul-net/archive/refs/tags/v${GHUL_NET_VERSION}.tar.gz
+        https://github.com/ghul-lang/ghul-net/archive/refs/tags/v${GHUL_NET_VERSION}.tar.gz \
+ && curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/ghul-gui.tar.gz \
+        https://github.com/ghul-lang/ghul-gui/archive/refs/tags/v${GHUL_GUI_VERSION}.tar.gz
 
-RUN mkdir -p /home/playground/libraries/ghul-runtime /home/playground/libraries/ghul-raster /home/playground/libraries/ghul-testing /home/playground/libraries/ghul-net \
+RUN mkdir -p /home/playground/libraries/ghul-runtime /home/playground/libraries/ghul-raster /home/playground/libraries/ghul-testing /home/playground/libraries/ghul-net /home/playground/libraries/ghul-gui \
  && tar -xzf /tmp/ghul-runtime.tar.gz --strip-components=1 -C /home/playground/libraries/ghul-runtime \
  && tar -xzf /tmp/ghul-raster.tar.gz --strip-components=1 -C /home/playground/libraries/ghul-raster \
  && tar -xzf /tmp/ghul-testing.tar.gz --strip-components=1 -C /home/playground/libraries/ghul-testing \
  && tar -xzf /tmp/ghul-net.tar.gz --strip-components=1 -C /home/playground/libraries/ghul-net \
- && rm /tmp/ghul-runtime.tar.gz /tmp/ghul-raster.tar.gz /tmp/ghul-testing.tar.gz /tmp/ghul-net.tar.gz \
+ && tar -xzf /tmp/ghul-gui.tar.gz --strip-components=1 -C /home/playground/libraries/ghul-gui \
+ && rm /tmp/ghul-runtime.tar.gz /tmp/ghul-raster.tar.gz /tmp/ghul-testing.tar.gz /tmp/ghul-net.tar.gz /tmp/ghul-gui.tar.gz \
  && test -f /home/playground/libraries/ghul-runtime/ghul-project.json \
  && test -f /home/playground/libraries/ghul-runtime/ghul-core/host/loader.mjs \
  && test -d /home/playground/libraries/ghul-raster/src \
  && test -d /home/playground/libraries/ghul-testing/src \
- && test -d /home/playground/libraries/ghul-net/src
+ && test -d /home/playground/libraries/ghul-net/src \
+ && test -d /home/playground/libraries/ghul-gui/gl/src
 
 ENV GHUL_COMPILER_DLL=/home/playground/tools/.store/ghul.compiler/${GHUL_COMPILER_VERSION}/ghul.compiler/${GHUL_COMPILER_VERSION}/tools/net10.0/any/ghul.dll \
     GHUL_RUNTIME_DLL=/home/playground/.nuget/packages/ghul.runtime/${GHUL_RUNTIME_VERSION}/lib/net10.0/ghul-runtime.dll \
@@ -91,7 +96,9 @@ ENV GHUL_COMPILER_DLL=/home/playground/tools/.store/ghul.compiler/${GHUL_COMPILE
     GHUL_TESTING_SOURCE_DIR=/home/playground/libraries/ghul-testing \
     GHUL_TESTING_SOURCE_VERSION=${GHUL_TESTING_VERSION} \
     GHUL_NET_SOURCE_DIR=/home/playground/libraries/ghul-net \
-    GHUL_NET_SOURCE_VERSION=${GHUL_NET_VERSION}
+    GHUL_NET_SOURCE_VERSION=${GHUL_NET_VERSION} \
+    GHUL_GUI_SOURCE_DIR=/home/playground/libraries/ghul-gui \
+    GHUL_GUI_SOURCE_VERSION=${GHUL_GUI_VERSION}
 
 COPY --chown=playground:playground shared /home/playground/service/shared
 COPY --chown=playground:playground analyse-service/*.js /home/playground/service/analyse-service/

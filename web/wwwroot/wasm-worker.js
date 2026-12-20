@@ -21,7 +21,10 @@
 // names nothing outside itself but the worker's globals, and the slots of the
 // input buffer are written out here rather than imported from wasm-input.js,
 // whose constants they have to match.
-export function wasmWorker() {
+//
+// `glWorker` is `gl_worker` from gl-window.js, which supplies the functions
+// that a program's OpenGL window calls.
+export function wasmWorker(glWorker) {
     const INPUT_TURN = 0;
     const INPUT_READY = 1;
     const INPUT_LENGTH = 2;
@@ -77,6 +80,7 @@ export function wasmWorker() {
                 // No list would let requests go anywhere, so none is sent
                 // without one.
                 http_origins: httpOrigins ?? [],
+                externs: glWorker(message => postMessage(message)),
                 stdin,
                 stdout: piece => postMessage({ type: 'output', stream: 'stdout', text: piece }),
                 stderr: piece => postMessage({ type: 'output', stream: 'stderr', text: piece }),

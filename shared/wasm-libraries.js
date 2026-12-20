@@ -16,7 +16,9 @@
 // finds and runs its tests, are optional libraries: each one's sources at the
 // tag of the package the .NET build references, every .ghul file under its
 // src/. ghul-net, for a program that fetches from the web, is the same but has
-// no package, so a program that uses it is only for wasm. Raster roughly doubles what a compile reads, so an optional library is
+// no package, so a program that uses it is only for wasm. So is ghul-gui, for
+// a program that opens a window: its src/, and the OpenGL library in its gl/,
+// which need ghul-raster too. Raster roughly doubles what a compile reads, so an optional library is
 // only added for a program that names its namespace.
 
 const { readdir } = require('fs/promises');
@@ -75,12 +77,22 @@ function usesNet(source) {
     return /\bNet\b/.test(source) && /\b(Http|Ftp|Smtp)\b/.test(source);
 }
 
-// The optional libraries: the variables naming each one's sources, and the
-// test for whether a program needs it.
+// Whether a program uses ghul-gui, or its OpenGL library, which shares its
+// namespace.
+function usesGui(source) {
+    return /\bGui\b/.test(source);
+}
+
+// The optional libraries: the variables naming each one's sources, where its
+// root is under that directory if not at the top, and the test for whether a
+// program needs it. The compiler refuses a root that is inside another, so the
+// two in ghul-gui are each rooted at their own sources.
 const OPTIONAL = [
-    { name: 'ghul-raster', directory: 'GHUL_RASTER_SOURCE_DIR', version: 'GHUL_RASTER_SOURCE_VERSION', uses: usesRaster },
+    { name: 'ghul-raster', directory: 'GHUL_RASTER_SOURCE_DIR', version: 'GHUL_RASTER_SOURCE_VERSION', uses: source => usesRaster(source) || usesGui(source) },
     { name: 'ghul-testing', directory: 'GHUL_TESTING_SOURCE_DIR', version: 'GHUL_TESTING_SOURCE_VERSION', uses: usesTesting },
-    { name: 'ghul-net', directory: 'GHUL_NET_SOURCE_DIR', version: 'GHUL_NET_SOURCE_VERSION', uses: usesNet }
+    { name: 'ghul-net', directory: 'GHUL_NET_SOURCE_DIR', version: 'GHUL_NET_SOURCE_VERSION', uses: usesNet },
+    { name: 'ghul-gui', directory: 'GHUL_GUI_SOURCE_DIR', within: 'src', version: 'GHUL_GUI_SOURCE_VERSION', uses: usesGui },
+    { name: 'ghul-gui-gl', directory: 'GHUL_GUI_SOURCE_DIR', within: 'gl/src', version: 'GHUL_GUI_SOURCE_VERSION', uses: usesGui }
 ];
 
 // The runtime's sources are both trees' `src/**/*.ghul`, as its root
@@ -119,14 +131,14 @@ async function resolveWasmLibraries(environment = process.env) {
 
     const optional = [];
 
-    for (const { name, directory, version, uses } of OPTIONAL) {
-        const root = environment[directory];
-
-        if (!root) {
+    for (const { name, directory, within = '', version, uses } of OPTIONAL) {
+        if (!environment[directory]) {
             continue;
         }
 
-        const sources = path.join(root, 'src');
+        const root = path.join(environment[directory], within);
+
+        const sources = within ? root : path.join(root, 'src');
 
         if (!existsSync(sources)) {
             throw new Error(`wasm library sources not found: ${sources}`);
@@ -152,4 +164,4 @@ async function resolveWasmLibraries(environment = process.env) {
     return { ...runtimeOnly, everything, forSource };
 }
 
-module.exports = { ghulFilesUnder, libraryArguments, resolveWasmLibraries, usesNet, usesRaster, usesTesting };
+module.exports = { ghulFilesUnder, libraryArguments, resolveWasmLibraries, usesGui, usesNet, usesRaster, usesTesting };

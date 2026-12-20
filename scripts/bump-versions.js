@@ -13,7 +13,7 @@
 //   node scripts/bump-versions.js --latest
 //
 // The compiler, runtime, raster and testing versions are checked by
-// check-versions.js; ghul-llvm, the ghul.repl package, ilspycmd and
+// check-versions.js, as are ghul-net and ghul-gui; ghul-llvm, the ghul.repl package, ilspycmd and
 // the language server each have their own flag. `--latest` resolves every one
 // of them to its current release (nuget.org for the packages, the GitHub release for
 // ghul-llvm and the language server, whose tarball the image
@@ -205,6 +205,19 @@ function bumpNet(version) {
     bumpImageArg('ghul-net', 'GHUL_NET_VERSION', ['compile-service/Dockerfile', 'analyse-service/Dockerfile'], version);
 }
 
+// ghul-gui is another, and the page runs a copy of one of its files.
+async function bumpGui(version) {
+    const file = `https://raw.githubusercontent.com/ghul-lang/ghul-gui/v${version}/gl/host/browser.mjs`;
+    const response = await fetch(file);
+
+    if (!response.ok) {
+        throw new Error(`${file}: HTTP ${response.status}`);
+    }
+
+    write('web/wwwroot/gl-window.js', await response.text());
+    bumpImageArg('ghul-gui', 'GHUL_GUI_VERSION', ['compile-service/Dockerfile', 'analyse-service/Dockerfile'], version);
+}
+
 function bumpIlspy(version) {
     bumpImageArg('ilspycmd', 'ILSPYCMD_VERSION', ['compile-service/Dockerfile'], version);
 }
@@ -242,6 +255,7 @@ async function main() {
         raster: flagValue('--raster'),
         testing: flagValue('--testing'),
         net: flagValue('--net'),
+        gui: flagValue('--gui'),
         llvm: flagValue('--llvm'),
         repl: flagValue('--repl'),
         ilspy: flagValue('--ilspy'),
@@ -255,6 +269,7 @@ async function main() {
             raster: () => latestPublished('ghul.raster'),
             testing: () => latestPublished('ghul.testing'),
             net: () => latestRelease('ghul-lang/ghul-net'),
+            gui: () => latestRelease('ghul-lang/ghul-gui'),
             llvm: () => latestRelease('ghul-lang/ghul-llvm'),
             repl: () => latestPublished('ghul.repl'),
             ilspy: () => latestPublished('ilspycmd'),
@@ -280,6 +295,7 @@ async function main() {
         console.log(`raster:          ${reference(web, 'ghul\\.raster')}`);
         console.log(`testing:         ${reference(web, 'ghul\\.testing')}`);
         console.log(`ghul-net:        ${arg(compile, 'GHUL_NET_VERSION')}`);
+        console.log(`ghul-gui:        ${arg(compile, 'GHUL_GUI_VERSION')}`);
         console.log(`ghul-llvm:       ${arg(compile, 'GHUL_LLVM_VERSION')}`);
         console.log(`ghul.repl:       ${reference(runner, 'ghul\\.repl')}`);
         console.log(`ilspycmd:        ${arg(compile, 'ILSPYCMD_VERSION')}`);
@@ -293,6 +309,7 @@ async function main() {
     if (wanted.raster) bumpLibrary('raster', 'ghul.raster', 'GHUL_RASTER_VERSION', wanted.raster);
     if (wanted.testing) bumpLibrary('testing', 'ghul.testing', 'GHUL_TESTING_VERSION', wanted.testing);
     if (wanted.net) bumpNet(wanted.net);
+    if (wanted.gui) await bumpGui(wanted.gui);
     if (wanted.llvm) bumpLlvm(wanted.llvm);
     if (wanted.repl) bumpRepl(wanted.repl);
     if (wanted.ilspy) bumpIlspy(wanted.ilspy);
