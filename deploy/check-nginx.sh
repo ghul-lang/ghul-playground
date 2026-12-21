@@ -6,7 +6,8 @@
 # root, and the deploy user has none. So a change to deploy/nginx/ reaches
 # production only when somebody runs apply-nginx.sh on the host. This exits
 # non-zero, naming each file that differs and that command, until they have.
-# It only reads.
+# It also requests Umami's dashboard through nginx, and fails on a redirect
+# loop there. It only reads.
 #
 # NGINX_ROOT stands in for /etc/nginx, for testing.
 
@@ -27,6 +28,22 @@ for pair in "${nginx_files[@]}"; do
         differs=1
     fi
 done
+
+# What a reader gets, through the running nginx on this host: Umami's
+# dashboard address with and without the slash ends on a page, rather than
+# the two redirecting to each other.
+if [ -z "${NGINX_ROOT:-}" ]; then
+    for path in /umami /umami/; do
+        if ! code=$(curl -s -o /dev/null -w '%{http_code}' -L --max-redirs 5 \
+                --resolve ghul.dev:443:127.0.0.1 "https://ghul.dev$path"); then
+            echo "https://ghul.dev$path doesn't end on a page: a redirect loop, or no answer"
+            differs=1
+        elif [ "$code" != 200 ]; then
+            echo "https://ghul.dev$path ends with HTTP $code"
+            differs=1
+        fi
+    done
+fi
 
 if [ "$differs" -eq 0 ]; then
     echo "nginx configuration matches the repository"

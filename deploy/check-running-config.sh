@@ -68,18 +68,6 @@ if grep -qE '^COMPOSE_PROFILES=(.*,)?umami(,.*)?$' .env 2>/dev/null; then
             *) note "$service: not healthy ($health)" ;;
         esac
     done
-
-    # Through nginx as a reader reaches it, on this host: the dashboard and
-    # its address without the slash end on a page rather than redirecting
-    # each other in a loop.
-    for path in /umami /umami/; do
-        if ! code=$(curl -s -o /dev/null -w '%{http_code}' -L --max-redirs 5 \
-                --resolve ghul.dev:443:127.0.0.1 "https://ghul.dev$path"); then
-            note "umami: https://ghul.dev$path doesn't end on a page (redirect loop, or no answer)"
-        elif [ "$code" != 200 ]; then
-            note "umami: https://ghul.dev$path ends with HTTP $code"
-        fi
-    done
 fi
 
 if [ "$failures" -gt 0 ]; then
