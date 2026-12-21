@@ -648,6 +648,14 @@
   </script>
   <script id="goatcounter" data-goatcounter="/stats/count"
           async src="/stats/count.js"></script>
+  <!-- The Umami trial's counter, beside GoatCounter (deploy/README.md, "the
+       Umami trial"). It counts nothing by itself: events.js sends it the same
+       things it sends GoatCounter, under the same rules, and it keeps nothing
+       on the device. -->
+  <script id="umami-script" src="/umami/script.js" defer
+          data-website-id="1fa964e5-1534-422e-82a7-0e2bbc33939c"
+          data-auto-track="false" data-exclude-search="true"
+          data-exclude-hash="true"></script>
 </head>
 
 <body>

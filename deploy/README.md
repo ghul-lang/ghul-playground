@@ -25,19 +25,38 @@ the rule above is intact as a statement about apt, and the honest version of the
 broader claim is: one upstream Go program, built here from a revision we name,
 rather than a binary or an image someone else assembled. See "analytics" below.
 
-Treat the host as disposable **with one exception**. It holds no credentials
-beyond its own certificate - the services run open by default and carry no
-access tokens - and rebuilding it is `host-setup.sh` plus the steps below. The
-exception is the analytics volume, which is the only state here that is not
-reproducible from this repository: rebuild the box without copying it and the
-history is gone for good. Everything else can be thrown away freely.
+The Umami trial adds two more, both in the `umami` compose profile and so only
+on a host that turns it on: **Umami**, built by compose from upstream's own
+Dockerfile at the commit tagged v3.5.1, and **PostgreSQL** for it, the official
+image pinned by digest. They are a stated exception to the rule, for the length
+of the trial. The PostgreSQL image is pulled rather than built, and its digest
+is what names it. Umami's build fetches more than GoatCounter's: its npm
+dependencies, which its lockfile pins, and the GeoLite2 location databases from
+a third-party redistribution on GitHub, which nothing pins. They can't be pinned
+from here without keeping our own copy of upstream's Dockerfile: its build
+reads the download address only from its environment or from a `.env` file in
+the build context, the Dockerfile passes no build argument for it, and a git
+build context can't carry the file. They are data files that Umami reads to
+look up a country, region and city, not code it runs. Building with
+`SKIP_BUILD_GEO=1` instead would drop the download and the locations with it.
+
+Treat the host as disposable **with one exception**. The services run open by
+default and carry no access tokens; the credentials it does hold are its
+certificate and the passwords in `.env` (the insights password, and with the
+Umami trial its database password, app secret and admin password), each
+generated on the host and kept nowhere else. Rebuilding it is `host-setup.sh`
+plus the steps below. The exception is the analytics data, which is the only
+state here that is not reproducible from this repository: the GoatCounter
+volume, and the Umami trial's database volume if the trial is on. Rebuild the
+box without copying them and the history is gone for good. Everything else can
+be thrown away freely.
 
 ## what runs where
 
 nginx terminates TLS. The playground is served by the ghul.dev site, at
 `/playground/` from `/var/www/playground`, with the REPL at `/repl/`; it proxies
-the compile and analyse containers under `/playground/`, and `/stats/` to the
-GoatCounter container. All three are bound to loopback and never face the
+the compile and analyse containers under `/playground/`, `/stats/` to the
+GoatCounter container, and `/umami/` to the Umami trial's. All three are bound to loopback and never face the
 internet themselves. The containers come from `compose.yaml` in the repository
 root.
 
@@ -184,13 +203,22 @@ takes a password, which is the dashboard login. Note that a visitor's data
 cannot be removed once recorded, so an exclusion list is worth having in place
 before the numbers are worth keeping.
 
-**The `.env` file.** `/opt/ghul-playground/.env`, mode 600, never in the
-repository. It holds two settings, read by `compose.yaml`:
+**The `.env` file.** `/opt/ghul-playground/.env`, mode 600, owned by `deploy`,
+never in the repository. `compose.yaml` reads these settings from it:
 
 ```
 PLAYGROUND_TOKENS=
 ALLOWED_ORIGINS=https://ghul.dev,https://www.ghul.dev,https://playground.ghul.dev
+REPL_ENABLED=1
+INSIGHTS_PASSWORD=<the output of: openssl rand -base64 24>
+SNAPSHOT_EXCLUDE=
 ```
+
+`REPL_ENABLED` turns on the REPL's cells in the compile and analyse services.
+`INSIGHTS_PASSWORD` and `SNAPSHOT_EXCLUDE` are described under "insights". With
+the Umami trial on, `deploy/umami.sh env` adds `UMAMI_DB_PASSWORD`,
+`UMAMI_APP_SECRET`, `UMAMI_ADMIN_PASSWORD` and `COMPOSE_PROFILES=umami`; see
+"the Umami trial". `host-setup.sh` ends by listing the same keys.
 
 `https://playground.ghul.dev` stays in the list for as long as that host proxies
 the services, since a page opened there before the move still calls them from
@@ -365,6 +393,58 @@ Deleting by path, from the dashboard, is the only narrower option.
 `nginx/analytics-exclude.conf.example` documents an optional list of networks
 whose visits are not recorded. The list itself is written by hand on the host
 and is not in this repository.
+
+### the Umami trial
+
+A second counter beside GoatCounter, for a few weeks from December 2026, to see
+whether it answers what GoatCounter can't: a visit's path across pages, the
+playground and the REPL, and events with properties. It keeps nothing on a
+visitor's device. A visit is a hash of the site, the address, the browser and a
+salt that changes daily, so nothing links a visitor across days, and the address
+is not stored. Bots and hosting networks are left out, and session replay and
+error capture are off.
+
+It is `umami` and `umami-db` in `compose.yaml`, under the `umami` profile, and
+`/umami/` in `nginx/ghul.dev.conf`. A host whose `.env` doesn't name the profile
+doesn't run either service, and the locations answer 502, which the pages'
+tracker ignores. Neither service needs egress.
+
+Turning it on, on the host:
+
+```sh
+cd /opt/ghul-playground
+sudo deploy/umami.sh env                  # secrets and the profile, into .env
+sudo docker compose up -d --build umami   # builds Umami; several minutes the first time
+sudo deploy/umami.sh bootstrap            # admin password, and the site the pages name
+sudo deploy/apply-nginx.sh                # only now does /umami/ reach it
+sudo deploy/umami.sh check                # no column that could hold an address
+```
+
+`bootstrap` changes the admin account's published default password before
+nginx exposes the service. The dashboard is `https://ghul.dev/umami/`, user
+`admin`, with the password in `.env` as `UMAMI_ADMIN_PASSWORD`. The site's id is
+fixed, in `deploy/umami.sh` and in the pages that report to it, so a database
+rebuilt from empty gets the same one.
+
+The database is in the `umami-db-data` volume. To copy it, for a backup or a
+move:
+
+```sh
+sudo docker compose exec -T umami-db pg_dump -U umami umami | gzip > umami.sql.gz
+# and into an empty one, before bootstrap
+gunzip -c umami.sql.gz | sudo docker compose exec -T umami-db psql -U umami umami
+```
+
+To start again from empty, or to end the trial:
+
+```sh
+sudo deploy/umami.sh remove
+```
+
+It stops both services, deletes the volume and takes the settings out of
+`.env`. Running `env` and the steps after it again starts a new trial. Ending it
+for good also means removing the services, the locations and the pages' second
+counter from the repositories.
 
 ## insights, and what the host is doing
 

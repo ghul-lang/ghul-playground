@@ -10,8 +10,9 @@
 # behind the reverse proxy.
 #
 # compile and analyse are stateless and can be thrown away at any point.
-# goatcounter is not: its volume is the only thing on this host that cannot be
-# rebuilt from this repository. See "analytics" in deploy/README.md.
+# goatcounter is not: its volume is the one thing on this host that cannot be
+# rebuilt from this repository. The Umami trial's database, when that profile
+# is on, is the other. See "analytics" in deploy/README.md.
 
 x-hardening: &hardening
   read_only: true
@@ -209,6 +210,114 @@ services:
     # cannot take the compile service down with it.
     mem_limit: 256m
     memswap_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
+
+  # Umami, on trial beside GoatCounter: a second counter that follows a visit
+  # across pages and records events with properties. Both services are in the
+  # umami profile, so they run only on a host whose .env names that profile,
+  # which deploy/umami.sh writes along with the secrets they need. A host
+  # without them runs everything else unchanged. See "the Umami trial" in
+  # deploy/README.md.
+  #
+  # Neither needs egress, and the DOCKER-USER rules deny them it like the rest:
+  # telemetry and the update check are off, and the location databases are
+  # built into the image.
+  umami-db:
+    <<: *hardening
+    profiles: ["umami"]
+    cgroup_parent: playground-umami.slice
+    # Pinned by digest: the one image here that is pulled rather than built.
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+
+    # The image's own postgres user. Started as it rather than as root, the
+    # entrypoint has nothing to chown and needs none of the capabilities
+    # dropped above; a new volume is seeded owned by it from the image.
+    user: "70:70"
+
+    environment:
+      POSTGRES_USER: umami
+      POSTGRES_DB: umami
+      # Generated on the host by deploy/umami.sh, never here. Empty, the
+      # database refuses to initialise.
+      POSTGRES_PASSWORD: "${UMAMI_DB_PASSWORD:-}"
+
+    volumes:
+      - umami-db-data:/var/lib/postgresql/data
+
+    tmpfs:
+      - /var/run/postgresql:rw,noexec,nosuid,size=1m,uid=70,gid=70
+      - /tmp:rw,noexec,nosuid,size=16m,uid=70,gid=70
+
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "umami", "-d", "umami"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+
+  umami:
+    <<: *hardening
+    profiles: ["umami"]
+    cgroup_parent: playground-umami.slice
+    # Built from upstream's own Dockerfile at the commit tagged v3.5.1, named
+    # by its hash so the tag moving changes nothing. The base path is fixed
+    # when the app is built, so it is an argument here rather than a setting,
+    # and it has to agree with the /umami/ locations in
+    # deploy/nginx/ghul.dev.conf. What else the build fetches is under "the
+    # Umami trial" in deploy/README.md.
+    build:
+      context: https://github.com/umami-software/umami.git#4ec811d74d063710dc8f1785b629e8f02fe2c92b
+      args:
+        BASE_PATH: /umami
+    image: ghul-playground-umami
+
+    depends_on:
+      umami-db:
+        condition: service_healthy
+
+    ports:
+      - "127.0.0.1:5093:3000"
+
+    environment:
+      DATABASE_URL: "postgresql://umami:${UMAMI_DB_PASSWORD:-}@umami-db:5432/umami"
+      APP_SECRET: "${UMAMI_APP_SECRET:-}"
+      # A visit is a hash of the site, the address, the browser and a salt
+      # that changes daily, so nothing links one visitor across days. The
+      # address itself is not stored.
+      SALT_ROTATION: day
+      # nginx sets X-Real-IP to the connecting address. Named here so that a
+      # client-supplied X-Forwarded-For or CDN header is never read instead.
+      CLIENT_IP_HEADER: x-real-ip
+      DISABLE_TELEMETRY: "1"
+      DISABLE_UPDATES: "1"
+      # Hosting networks, where a visitor is a crawler or a script rather than
+      # a reader: Amazon, Microsoft, Google, Google Cloud, DigitalOcean,
+      # Hetzner, OVH, Linode, Alibaba, Tencent, Oracle, Vultr, Contabo,
+      # Scaleway and netcup. Never a consumer network or a relay that readers
+      # browse through (Cloudflare, Akamai's CDN, which carries iCloud Private
+      # Relay). Umami's own user-agent check runs as well.
+      IGNORE_ASN: "16509,14618,8075,15169,396982,14061,24940,16276,63949,45102,132203,31898,20473,51167,12876,197540"
+
+    # Next.js writes its cache under .next/cache; nothing in it needs to
+    # outlive the container.
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+      - /app/.next/cache:rw,noexec,nosuid,size=64m,uid=1001,gid=1001
+
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:3000/umami/api/heartbeat"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+
+    mem_limit: 512m
+    memswap_limit: 512m
     cpus: 0.5
     pids_limit: 128
 
@@ -432,5 +541,9 @@ volumes:
   # interval. Named rather than a tmpfs only because the insights pages should
   # find a snapshot already there when the host restarts.
   goatcounter-snapshot:
+
+  # The Umami trial's database. State like goatcounter-data, but a trial's:
+  # deploy/umami.sh remove deletes it, and nothing else depends on it.
+  umami-db-data:
 
   prometheus-data:

@@ -12,8 +12,9 @@
 #   - issue the certificate. Let's Encrypt rate-limits issuance, so a script
 #     that re-issues on every run will eventually lock the host out of renewal.
 #     See "certificates" in deploy/README.md for the one-time command.
-#   - write .env. It holds the origin list and, if the access gate is ever
-#     re-enabled, the tokens; it lives only on the host, at mode 600.
+#   - write .env. It holds the origin list, the passwords and the other
+#     settings compose.yaml reads, and lives only on the host, at mode 600.
+#     The list of keys is at the end of this script and in deploy/README.md.
 #   - set the netcup firewall, which is provider-side. deploy/README.md lists
 #     the rules, and the trap in configuring it through the API.
 #   - install the deploy user's SSH key. It is created per deployment and held
@@ -212,11 +213,24 @@ chown -R deploy:deploy /var/www/playground
 # deploy account, from the ghul-dev repository's own workflow.
 install -d -o deploy -g deploy /var/www/ghul-dev
 chown -R deploy:deploy /var/www/ghul-dev
-# Present only once the application has been cloned; a fresh host gets it
-# after this script, so do not fail when it is not there yet.
-if [ -d /opt/ghul-playground ]; then
-    chown -R deploy:deploy /opt/ghul-playground
+# The application, which every deploy updates with `git pull --ff-only` and
+# nothing else creates. A single-branch clone of main, made as the deploy
+# account, so a fresh host needs only a deploy run after this script. An
+# existing directory is left as it is.
+if [ ! -e /opt/ghul-playground ]; then
+    install -d -o deploy -g deploy /opt/ghul-playground
+    sudo -u deploy git clone --quiet --single-branch --branch main \
+        https://github.com/ghul-lang/ghul-playground.git /opt/ghul-playground
 fi
+chown -R deploy:deploy /opt/ghul-playground
+
+say "snapshot rules"
+
+# The snapshot service mounts this directory read-only for its exclusion rules
+# (exclude.rules, optional; see "insights" in deploy/README.md). Created here so
+# that docker does not create it on first start. Root owns it; the service's
+# user (uid 1000) only needs to read it.
+install -d -o root -g root -m 755 /etc/ghul-playground /etc/ghul-playground/snapshot
 
 say "firewall"
 
@@ -300,11 +314,25 @@ passwd -l root > /dev/null
 say "done"
 
 echo "still to do by hand, if this is a fresh host:"
-echo "  - issue both certificates          (see deploy/README.md)"
-echo "  - write /opt/ghul-playground/.env  (origins; tokens optional, mode 600)"
 echo "  - set the netcup firewall policy   (see deploy/README.md)"
+echo "  - issue both certificates, then run this script again, which enables"
+echo "    the documentation site and reloads nginx (see deploy/README.md)"
+echo "  - write /opt/ghul-playground/.env, mode 600, owned by deploy, with the"
+echo "    keys compose.yaml reads (see '.env' in deploy/README.md):"
+echo "      ALLOWED_ORIGINS     required"
+echo "      PLAYGROUND_TOKENS   optional; empty runs the services open"
+echo "      REPL_ENABLED        1 to serve the REPL's cells"
+echo "      INSIGHTS_PASSWORD   for the insights pages; empty refuses every request"
+echo "      SNAPSHOT_EXCLUDE    optional; rules for the analytics copy"
+echo "      UMAMI_DB_PASSWORD, UMAMI_APP_SECRET, UMAMI_ADMIN_PASSWORD and"
+echo "      COMPOSE_PROFILES=umami, only for the Umami trial: deploy/umami.sh env"
+echo "      writes them"
 echo "  - install the deploy SSH key       (see deploy/README.md)"
+echo "  - run the deploy workflow, which pulls /opt/ghul-playground, builds and"
+echo "    starts the services and publishes the pages"
 echo "  - write /etc/nginx/analytics-exclude.conf (optional), from the"
 echo "    .example in deploy/nginx/ - wanted BEFORE any site points at the"
 echo "    analytics: a visitor cannot be removed from it afterwards"
 echo "  - create the GoatCounter site      (see 'analytics' in deploy/README.md)"
+echo "  - for the Umami trial, if it is on: deploy/umami.sh env, then bootstrap"
+echo "    (see 'the Umami trial' in deploy/README.md)"

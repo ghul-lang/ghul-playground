@@ -89,6 +89,10 @@ function record(entry) {
         return;
     }
 
+    toUmami(entry);
+
+    if (entry.umamiOnly) return;
+
     if (window.goatcounter?.count) {
         send(entry);
         return;
@@ -137,7 +141,13 @@ export function countPageview(path) {
 // A page that was never visible counts nothing, as for record; what it would
 // have sent is dropped rather than held, since the page is going away.
 function beacon(path, title) {
-    if (suppressed || !seen || !navigator.sendBeacon) return;
+    if (suppressed || !seen) return;
+
+    // Umami's tracker sends with a keepalive fetch, which a browser also
+    // finishes after the page has gone.
+    toUmami({ path, event: true });
+
+    if (!navigator.sendBeacon) return;
 
     const endpoint = document.getElementById('goatcounter')?.dataset.goatcounter;
 
@@ -228,4 +238,113 @@ export function countBand(n) {
     if (n <= 5) return '2-5';
     if (n <= 20) return '6-20';
     return 'over-20';
+}
+
+// The Umami trial's counter, beside GoatCounter (see "the Umami trial" in
+// deploy/README.md). Its events carry properties, so a path is split back into
+// the family, which names the event, and its segments, each under the name
+// below. The last name takes whatever segments remain, since a program is a
+// path of its own. ghul-dev's theme/umami.js has the same table, since the
+// site and the playground report to one Umami site. Nothing goes to it that
+// GoatCounter is not sent.
+const UMAMI_FIELDS = {
+    'mini-ide-open': ['host', 'source'],
+    'mini-ide-theme': ['host', 'theme'],
+    'mini-ide-run': ['host', 'mode', 'program'],
+    'mini-ide-result': ['host', 'outcome'],
+    'mini-ide-first-output': ['host', 'band'],
+    'mini-ide-action': ['host', 'action'],
+    'mini-ide-nav': ['host', 'link'],
+    'mini-ide-target': ['host', 'target'],
+    'mini-ide-analyser': ['host', 'state'],
+    'mini-ide-error': ['host', 'class', 'detail'],
+    'mini-ide-time': ['host', 'band'],
+    'repl-open': [],
+    'repl-cell': ['outcome'],
+    'repl-cells-in-session': ['band'],
+    'repl-action': ['action'],
+    'repl-analyser': ['state'],
+    'repl-error': ['class', 'detail'],
+    'repl-time': ['band'],
+    'code-copy': ['example'],
+    'rosetta-open': ['task'],
+    'rosetta-more': ['kind', 'position'],
+    'rosetta-link': ['target'],
+    'rosetta-reach': ['part'],
+    'home-reach': ['part'],
+    'home-link': ['part'],
+    'outbound': ['destination'],
+    'site-time': ['band'],
+    'rosetta-time': ['band'],
+    'example-page-time': ['band'],
+};
+
+// The event name and properties a path becomes. A family not listed above
+// keeps its segments as one `detail`, so it still arrives whole.
+export function umamiEvent(path) {
+    const [name, ...rest] = path.split('/');
+    const fields = UMAMI_FIELDS[name] ?? ['detail'];
+    const data = {};
+
+    fields.forEach((field, i) => {
+        const value = i === fields.length - 1 ? rest.slice(i).join('/') : rest[i];
+
+        if (value) data[field] = value;
+    });
+
+    return { name, data };
+}
+
+const umamiQueued = [];
+
+let umamiListening = false;
+
+function sendUmami(entry) {
+    try {
+        if (entry.event) {
+            const { name, data } = umamiEvent(entry.path);
+
+            window.umami.track(name, data);
+        } else {
+            window.umami.track(props => ({ ...props, url: entry.path }));
+        }
+    } catch {
+        // As for GoatCounter: a counter that fails is not a reason for the page to.
+    }
+}
+
+// Sent now, or held until the tracker's script has loaded. A page without the
+// script sends Umami nothing.
+function toUmami(entry) {
+    if (typeof window === 'undefined') return;
+
+    if (window.umami?.track) {
+        sendUmami(entry);
+        return;
+    }
+
+    // Not id="umami": an element with that id is window.umami, and the
+    // tracker would take it for an instance of itself already loaded.
+    const script = document.getElementById('umami-script');
+
+    if (!script) return;
+
+    if (umamiQueued.length < 50) umamiQueued.push(entry);
+
+    if (umamiListening) return;
+
+    umamiListening = true;
+
+    script.addEventListener('load', () => {
+        while (umamiQueued.length) sendUmami(umamiQueued.shift());
+    }, { once: true });
+}
+
+// GoatCounter counts a page's own view when its script loads. Umami's tracker
+// is told not to (`data-auto-track="false"`), so that the view waits for the
+// page to be seen and an automated or opted-out browser sends nothing, as for
+// events. A framed page, the panel or an embedded editor, leaves its view to
+// the page around it.
+if (typeof window !== 'undefined' && window.self === window.top) {
+    record({ path: location.pathname, umamiOnly: true });
 }

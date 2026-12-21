@@ -55,6 +55,21 @@ case "$health" in
     *) note "snapshot: not healthy ($health)" ;;
 esac
 
+# The Umami trial runs only on a host whose .env names its profile; where it
+# does, it should be healthy.
+if grep -qE '^COMPOSE_PROFILES=(.*,)?umami(,.*)?$' .env 2>/dev/null; then
+    for service in umami-db umami; do
+        health=$(docker compose ps "$service" --format '{{.Status}}' 2>/dev/null)
+
+        case "$health" in
+            *unhealthy*) note "$service: not healthy ($health)" ;;
+            *healthy*) ;;
+            *starting*) echo "$service: still starting, which is not yet a failure" ;;
+            *) note "$service: not healthy ($health)" ;;
+        esac
+    done
+fi
+
 if [ "$failures" -gt 0 ]; then
     echo
     echo "A service is not running what this checkout says it should. If a"
