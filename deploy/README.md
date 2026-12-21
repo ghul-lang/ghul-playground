@@ -32,7 +32,13 @@ image pinned by digest. They are a stated exception to the rule, for the length
 of the trial. The PostgreSQL image is pulled rather than built, and its digest
 is what names it. Umami's build fetches more than GoatCounter's: its npm
 dependencies, which its lockfile pins, and the GeoLite2 location databases from
-a third-party redistribution on GitHub, which nothing pins.
+a third-party redistribution on GitHub, which nothing pins. They can't be pinned
+from here without keeping our own copy of upstream's Dockerfile: its build
+reads the download address only from its environment or from a `.env` file in
+the build context, the Dockerfile passes no build argument for it, and a git
+build context can't carry the file. They are data files that Umami reads to
+look up a country, region and city, not code it runs. Building with
+`SKIP_BUILD_GEO=1` instead would drop the download and the locations with it.
 
 Treat the host as disposable **with one exception**. The services run open by
 default and carry no access tokens; the credentials it does hold are its
@@ -197,17 +203,22 @@ takes a password, which is the dashboard login. Note that a visitor's data
 cannot be removed once recorded, so an exclusion list is worth having in place
 before the numbers are worth keeping.
 
-**The `.env` file.** `/opt/ghul-playground/.env`, mode 600, never in the
-repository. It holds two settings, read by `compose.yaml`:
+**The `.env` file.** `/opt/ghul-playground/.env`, mode 600, owned by `deploy`,
+never in the repository. `compose.yaml` reads these settings from it:
 
 ```
 PLAYGROUND_TOKENS=
 ALLOWED_ORIGINS=https://ghul.dev,https://www.ghul.dev,https://playground.ghul.dev
+REPL_ENABLED=1
+INSIGHTS_PASSWORD=<the output of: openssl rand -base64 24>
+SNAPSHOT_EXCLUDE=
 ```
 
-With the Umami trial on, `deploy/umami.sh env` adds `UMAMI_DB_PASSWORD`,
-`UMAMI_APP_SECRET`, `UMAMI_ADMIN_PASSWORD` and `COMPOSE_PROFILES=umami` to it;
-see "the Umami trial".
+`REPL_ENABLED` turns on the REPL's cells in the compile and analyse services.
+`INSIGHTS_PASSWORD` and `SNAPSHOT_EXCLUDE` are described under "insights". With
+the Umami trial on, `deploy/umami.sh env` adds `UMAMI_DB_PASSWORD`,
+`UMAMI_APP_SECRET`, `UMAMI_ADMIN_PASSWORD` and `COMPOSE_PROFILES=umami`; see
+"the Umami trial". `host-setup.sh` ends by listing the same keys.
 
 `https://playground.ghul.dev` stays in the list for as long as that host proxies
 the services, since a page opened there before the move still calls them from
