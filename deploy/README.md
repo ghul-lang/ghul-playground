@@ -421,7 +421,7 @@ sudo deploy/umami.sh check                # no column that could hold an address
 ```
 
 `bootstrap` changes the admin account's published default password before
-nginx exposes the service. The dashboard is `https://ghul.dev/umami/`, user
+nginx exposes the service. The dashboard is `https://ghul.dev/umami`, user
 `admin`, with the password in `.env` as `UMAMI_ADMIN_PASSWORD`. The site's id is
 fixed, in `deploy/umami.sh` and in the pages that report to it, so a database
 rebuilt from empty gets the same one.
