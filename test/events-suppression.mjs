@@ -71,6 +71,7 @@ const mapped = [
     ['mini-ide-run/standalone/example/rosetta-code/fizzbuzz', 'mini-ide-run', { host: 'standalone', mode: 'example', program: 'rosetta-code/fizzbuzz' }],
     ['mini-ide-error/panel/script/main.js/TypeError/run', 'mini-ide-error', { host: 'panel', class: 'script', detail: 'main.js/TypeError/run' }],
     ['repl-error/worker', 'repl-error', { class: 'worker' }],
+    ['mini-ide-time/standalone/2-10m', 'mini-ide-time', { host: 'standalone', band: '2-10m' }],
     ['repl-cell/ok', 'repl-cell', { outcome: 'ok' }],
     ['repl-open', 'repl-open', {}],
     ['something-new/a/b', 'something-new', { detail: 'a/b' }],

@@ -106,10 +106,11 @@ api() {
         ${header:+-H "@$header"} --data @- "$BASE$path"
 }
 
+# The session token for the admin account, or nothing if the password is wrong.
 login() {
     jq -n --arg p "$1" '{username: "admin", password: $p}' \
         | api POST /api/auth/login "" 2>/dev/null \
-        | jq -r '.token // empty'
+        | jq -r '.token // empty' || true
 }
 
 cmd_bootstrap() {
@@ -146,12 +147,18 @@ cmd_bootstrap() {
             | api POST /api/me/password "$header" > /dev/null
 
         echo "admin password set from UMAMI_ADMIN_PASSWORD"
+
+        # Changing the password ends every session, this one included.
+        token=$(login "$password")
+        [ -n "$token" ] || die "cannot log in with the new password"
+        printf 'Authorization: Bearer %s\n' "$token" > "$header"
     else
         printf 'Authorization: Bearer %s\n' "$token" > "$header"
         echo "admin password already set"
     fi
 
-    if curl -fsS -o /dev/null -H "@$header" "$BASE/api/websites/$WEBSITE_ID" 2>/dev/null; then
+    # A site that doesn't exist answers 200 with a body of null.
+    if [ "$(curl -fsS -H "@$header" "$BASE/api/websites/$WEBSITE_ID" | jq -r '.id // empty')" = "$WEBSITE_ID" ]; then
         echo "site $WEBSITE_ID already exists"
     else
         jq -n --arg id "$WEBSITE_ID" '{id: $id, name: "ghul.dev", domain: "ghul.dev"}' \

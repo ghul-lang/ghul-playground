@@ -244,7 +244,9 @@ export function countBand(n) {
 // deploy/README.md). Its events carry properties, so a path is split back into
 // the family, which names the event, and its segments, each under the name
 // below. The last name takes whatever segments remain, since a program is a
-// path of its own. Nothing goes to it that GoatCounter is not sent.
+// path of its own. ghul-dev's theme/umami.js has the same table, since the
+// site and the playground report to one Umami site. Nothing goes to it that
+// GoatCounter is not sent.
 const UMAMI_FIELDS = {
     'mini-ide-open': ['host', 'source'],
     'mini-ide-theme': ['host', 'theme'],
@@ -256,7 +258,7 @@ const UMAMI_FIELDS = {
     'mini-ide-target': ['host', 'target'],
     'mini-ide-analyser': ['host', 'state'],
     'mini-ide-error': ['host', 'class', 'detail'],
-    'mini-ide-time': ['band'],
+    'mini-ide-time': ['host', 'band'],
     'repl-open': [],
     'repl-cell': ['outcome'],
     'repl-cells-in-session': ['band'],
@@ -264,6 +266,17 @@ const UMAMI_FIELDS = {
     'repl-analyser': ['state'],
     'repl-error': ['class', 'detail'],
     'repl-time': ['band'],
+    'code-copy': ['example'],
+    'rosetta-open': ['task'],
+    'rosetta-more': ['kind', 'position'],
+    'rosetta-link': ['target'],
+    'rosetta-reach': ['part'],
+    'home-reach': ['part'],
+    'home-link': ['part'],
+    'outbound': ['destination'],
+    'site-time': ['band'],
+    'rosetta-time': ['band'],
+    'example-page-time': ['band'],
 };
 
 // The event name and properties a path becomes. A family not listed above
@@ -310,7 +323,9 @@ function toUmami(entry) {
         return;
     }
 
-    const script = document.getElementById('umami');
+    // Not id="umami": an element with that id is window.umami, and the
+    // tracker would take it for an instance of itself already loaded.
+    const script = document.getElementById('umami-script');
 
     if (!script) return;
 

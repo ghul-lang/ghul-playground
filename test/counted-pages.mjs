@@ -97,10 +97,12 @@ for (const page of pages) {
 
     // The Umami trial's counter is loaded beside it, and must count nothing by
     // itself: its own pageview on load would skip every rule events.js applies.
-    const umami = /<script[^>]*id=['"]umami['"][^>]*>/.exec(markup)?.[0] ?? '';
+    const umami = /<script[^>]*id=['"]umami-script['"][^>]*>/.exec(markup)?.[0] ?? '';
 
     check(`${page} loads the second counter`, umami !== '',
-        'no element with id="umami", so nothing it sends reaches the Umami trial');
+        'no element with id="umami-script", so nothing it sends reaches the Umami trial');
+    check(`${page} has no element that would be window.umami`, !/id=['"]umami['"]/.test(markup),
+        'an element with id="umami" is window.umami, so the tracker never starts');
     check(`${page} leaves the second counter's pageview to events.js`,
         /data-auto-track=['"]false['"]/.test(umami),
         'the Umami script is not given data-auto-track="false", so it counts its own view');
