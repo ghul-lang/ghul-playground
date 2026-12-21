@@ -95,6 +95,19 @@ for (const page of pages) {
     check(`${page} sends events and loads the counter`, counts,
         'no element with id="goatcounter", so every event it sends goes nowhere');
 
+    // The Umami trial's counter is loaded beside it, and must count nothing by
+    // itself: its own pageview on load would skip every rule events.js applies.
+    const umami = /<script[^>]*id=['"]umami['"][^>]*>/.exec(markup)?.[0] ?? '';
+
+    check(`${page} loads the second counter`, umami !== '',
+        'no element with id="umami", so nothing it sends reaches the Umami trial');
+    check(`${page} leaves the second counter's pageview to events.js`,
+        /data-auto-track=['"]false['"]/.test(umami),
+        'the Umami script is not given data-auto-track="false", so it counts its own view');
+    check(`${page} sends the second counter no search or hash`,
+        /data-exclude-search=['"]true['"]/.test(umami) && /data-exclude-hash=['"]true['"]/.test(umami),
+        'the Umami script would send the query string or the fragment');
+
     // A page that counts a view has to tell the counter not to count it when
     // the browser is automated, or the pageview lands while events.js holds
     // its events back and the two disagree. embed.html is exempt: it sends no
