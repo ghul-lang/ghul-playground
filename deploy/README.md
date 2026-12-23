@@ -593,10 +593,6 @@ whole visits: every hit of a session with a matching hit goes, the visit's event
 with its page views. A `ref` rule suits an automated visitor that keeps changing
 its browser and system but always gives the same referrer.
 
-These rules only clean the copy that the insights pages read. To keep a visitor
-like that out of both counters from the start, add its referrer to
-`JUNK_REFERRERS` in `web/wwwroot/events.js`, as the comment there describes.
-
 A rule naming nothing removes nothing, and a rule of an unknown kind is
 reported and skipped, so a mistake costs a snapshot rather than data. The next
 copy is five minutes away regardless, so changing the rules needs no more than
