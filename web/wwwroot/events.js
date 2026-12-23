@@ -17,7 +17,34 @@ const queued = [];
 
 let listening = false;
 
-// Three ways to not be counted. Two are the reader's rather than ours.
+// Referrers that mean a visit isn't a reader's.
+//
+// Some crawlers run a page's scripts in an ordinary-looking browser from many
+// networks, and claim on every page to have come from the same unrelated site.
+// Nothing else tells them from readers, so a visit from a host listed here is
+// not counted at all, by either counter.
+//
+// To add a host: add its name here, without `www.`, a scheme or a path, since
+// its subdomains match too, and to the same list in the inline scripts of
+// index.html and repl.html, which run before this module (test/counted-pages.mjs
+// fails if they differ). Then make the same change in ghul-dev's
+// src/.vitepress/theme/junk-referrers.js, since the site and these pages are
+// counted as one. List only a host no reader would follow a link from.
+export const JUNK_REFERRERS = ['aocr.org'];
+
+// Whether a referrer, as `document.referrer` gives it, is on that list or a
+// subdomain of a host that is. An empty or malformed referrer isn't.
+export function isJunkReferrer(referrer) {
+    try {
+        const host = new URL(referrer).hostname;
+
+        return JUNK_REFERRERS.some(junk => host === junk || host.endsWith('.' + junk));
+    } catch {
+        return false;
+    }
+}
+
+// Four ways to not be counted. Two are the reader's rather than ours.
 //
 // `skipgc` is GoatCounter's own opt-out, set by visiting #toggle-goatcounter,
 // and count.js honours it by itself - this is only so that nothing is queued
@@ -32,8 +59,13 @@ let listening = false;
 // sitting at, so what it does is not counted at all. A driver that clears the
 // flag gets around this, as it gets around every such check; this only keeps
 // the default headless browsers out of the figures.
+//
+// A crawler that hides that is not a reader either, and one that names the same
+// junk referrer on every page is known by it: see JUNK_REFERRERS.
 const suppressed = (() => {
     if (typeof navigator !== 'undefined' && navigator.webdriver) return true;
+
+    if (typeof document !== 'undefined' && isJunkReferrer(document.referrer)) return true;
 
     try {
         if (new URLSearchParams(location.search).has('notrack')) return true;
