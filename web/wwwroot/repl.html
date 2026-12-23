@@ -116,9 +116,21 @@
        Readers who do not want to be counted can visit /#toggle-goatcounter once
        per browser; the flag is per-origin and this page shares ghul.dev's
        origin, so setting it there covers this page too. An automated browser
-       is not counted at all, in pageview or in events. -->
+       is not counted at all, in pageview or in events, and nor is a visit from
+       a junk referrer. -->
   <script>
-    if (typeof navigator !== 'undefined' && navigator.webdriver) {
+    // As JUNK_REFERRERS and isJunkReferrer in events.js, which loads too late
+    // to stop the counter's own pageview.
+    function isJunkReferrer(referrer) {
+      try {
+        const host = new URL(referrer).hostname;
+        return ['aocr.org'].some(junk => host === junk || host.endsWith('.' + junk));
+      } catch {
+        return false;
+      }
+    }
+
+    if ((typeof navigator !== 'undefined' && navigator.webdriver) || isJunkReferrer(document.referrer)) {
       window.goatcounter = { no_onload: true };
     }
   </script>

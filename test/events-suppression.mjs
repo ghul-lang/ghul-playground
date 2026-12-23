@@ -1,10 +1,13 @@
-// Whether an automated browser is counted.
+// Whether an automated browser, or a visit from a junk referrer, is counted.
 //
 // `navigator.webdriver` is set in a browser that is being driven rather than
 // used, and never in one a person is sitting at. When it is set, events.js
 // counts nothing: no event, no pageview, no time on page. The counters'
 // pageviews are the markup's business (test/counted-pages.mjs); this is the
 // helper's.
+//
+// A visit whose `document.referrer` is a host on events.js's junk list, or a
+// subdomain of one, is not counted either.
 //
 //   node test/events-suppression.mjs
 
@@ -18,7 +21,7 @@ function check(what, ok, detail = '') {
 // The decision is read once when the module loads, so each browser is a fresh
 // import behind its own globals. The query string is what stops the second
 // import from being the first module again.
-async function load(webdriver) {
+async function load(webdriver, referrer = '') {
     const sent = [];
     const umami = [];
 
@@ -28,6 +31,7 @@ async function load(webdriver) {
     globalThis.location = { search: '', pathname: '/playground/' };
     globalThis.localStorage = { getItem: () => null };
     globalThis.document = {
+        referrer,
         visibilityState: 'visible',
         getElementById: () => null,
         addEventListener: () => {},
@@ -40,7 +44,7 @@ async function load(webdriver) {
     };
     globalThis.window.self = globalThis.window.top = globalThis.window;
 
-    const events = await import(`../web/wwwroot/events.js?webdriver=${webdriver}`);
+    const events = await import(`../web/wwwroot/events.js?webdriver=${webdriver}&referrer=${encodeURIComponent(referrer)}`);
 
     events.countEvent('mini-ide-open/test', 'test opened');
     events.countPageview('editor');
@@ -52,6 +56,19 @@ async function load(webdriver) {
 const automated = await load(true);
 check('an automated browser sends no event', automated.sent.length === 0, `${automated.sent.length} sent`);
 check('an automated browser sends the second counter nothing', automated.umami.length === 0, `${automated.umami.length} sent`);
+
+for (const referrer of ['https://aocr.org/', 'https://www.aocr.org/', 'https://www.aocr.org/a/page?q=1']) {
+    const junk = await load(false, referrer);
+    check(`a visit from ${referrer} sends nothing to either counter`,
+        junk.sent.length === 0 && junk.umami.length === 0, `${junk.sent.length} and ${junk.umami.length} sent`);
+}
+
+for (const referrer of ['https://notaocr.org/', 'https://aocr.org.example.com/', 'https://example.com/aocr.org',
+    'https://ghul.dev/', 'aocr.org', 'https://', 'not a url']) {
+    const counted = await load(false, referrer);
+    check(`a visit from '${referrer}' is counted`,
+        counted.sent.length === 2 && counted.umami.length > 0, `${counted.sent.length} and ${counted.umami.length} sent`);
+}
 
 const reader = await load(false);
 check('a reader\'s event is counted', reader.sent.length === 2, `${reader.sent.length} sent`);

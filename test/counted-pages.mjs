@@ -14,6 +14,8 @@
 import { readFileSync, readdirSync } from 'fs';
 import { fileURLToPath } from 'url';
 
+import { JUNK_REFERRERS } from '../web/wwwroot/events.js';
+
 const wwwroot = new URL('../web/wwwroot/', import.meta.url);
 
 let failures = 0;
@@ -118,6 +120,31 @@ for (const page of pages) {
         check(`${page} does not pageview an automated browser`,
             /navigator\.webdriver/.test(markup.slice(0, markup.search(/id=['"]goatcounter['"]/))),
             'the counter is not told no_onload for an automated browser before it loads');
+
+        // Nor for a visit from a junk referrer. The inline script repeats the
+        // list in events.js, so it is run here for each host on that list.
+        const guard = [...markup.slice(0, markup.search(/id=['"]goatcounter['"]/)).matchAll(/<script>([\s\S]*?)<\/script>/g)]
+            .map(match => match[1]).find(script => script.includes('no_onload')) ?? '';
+
+        const held = referrer => {
+            const window = {};
+
+            new Function('window', 'document', 'navigator', 'location', guard)(
+                window, { referrer }, { webdriver: false }, { search: '' });
+
+            return window.goatcounter?.no_onload === true;
+        };
+
+        for (const host of JUNK_REFERRERS) {
+            check(`${page} does not pageview a visit from ${host}`,
+                held(`https://${host}/`) && held(`https://www.${host}/`),
+                'the inline script\'s list of junk referrers differs from the one in events.js');
+        }
+
+        const read = ['', 'not a url', 'https://ghul.dev/', ...JUNK_REFERRERS.flatMap(host =>
+            [`https://not${host}/`, `https://${host}.example.com/`, `https://example.com/${host}`])];
+
+        check(`${page} pageviews a visit from anywhere else`, !read.some(held), read.filter(held).join(' '));
     }
 }
 
