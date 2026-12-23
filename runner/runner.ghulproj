@@ -14,8 +14,8 @@
        reference is what makes the project build at all, not just what
        supplies the runtime assembly. -->
   <ItemGroup>
-    <PackageReference Include="ghul.runtime" Version="63.17.1" />
+    <PackageReference Include="ghul.runtime" Version="63.18.1" />
     <!-- The interactive session's logic, shared with the terminal REPL. -->
-    <PackageReference Include="ghul.repl" Version="13.0.1" />
+    <PackageReference Include="ghul.repl" Version="13.4.0" />
   </ItemGroup>
 </Project>
