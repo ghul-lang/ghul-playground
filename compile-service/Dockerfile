@@ -34,7 +34,7 @@ WORKDIR /home/playground
 # owned by this user, before the volume does.
 RUN mkdir -p /home/playground/results /home/playground/cells
 
-ARG GHUL_COMPILER_VERSION=97.22.3
+ARG GHUL_COMPILER_VERSION=97.22.4
 ARG GHUL_RUNTIME_VERSION=64.6.1
 ARG GHUL_RASTER_VERSION=1.2.5
 ARG GHUL_TESTING_VERSION=0.7.2
