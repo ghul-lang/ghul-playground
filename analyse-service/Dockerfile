@@ -16,7 +16,7 @@ ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     DOTNET_NOLOGO=1 \
     DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
 
-ARG GHUL_LANGUAGE_SERVER_VERSION=2.0.9
+ARG GHUL_LANGUAGE_SERVER_VERSION=2.1.1
 
 # Not published to npm; it ships as an asset on the extension's releases.
 # Downloaded with retries, then installed from the file, since npm fetching
@@ -36,13 +36,13 @@ WORKDIR /home/playground
 # and either service may be the first to mount it.
 RUN mkdir -p /home/playground/cells
 
-ARG GHUL_COMPILER_VERSION=97.14.2
-ARG GHUL_RUNTIME_VERSION=63.18.1
-ARG GHUL_RASTER_VERSION=1.2.2
-ARG GHUL_TESTING_VERSION=0.7.0
-ARG GHUL_NET_VERSION=0.4.0
-ARG GHUL_GUI_VERSION=1.1.0
-ARG GHUL_XML_VERSION=0.1.0
+ARG GHUL_COMPILER_VERSION=97.22.4
+ARG GHUL_RUNTIME_VERSION=64.6.1
+ARG GHUL_RASTER_VERSION=1.2.5
+ARG GHUL_TESTING_VERSION=0.7.2
+ARG GHUL_NET_VERSION=0.4.2
+ARG GHUL_GUI_VERSION=1.1.2
+ARG GHUL_XML_VERSION=0.1.2
 
 # Installing as a tool seeds the package cache, which is where the service
 # finds the compiler dll; it does not need to be on PATH, because each
