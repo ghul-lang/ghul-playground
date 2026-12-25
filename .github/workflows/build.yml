@@ -10,6 +10,12 @@ on:
     - cron: '23 6 * * 1'
   workflow_dispatch:
 
+# A newer push to a pull request makes the run in flight useless, so it is
+# cancelled. Every other run has a group of its own and is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
   DOTNET_NOLOGO: 1
