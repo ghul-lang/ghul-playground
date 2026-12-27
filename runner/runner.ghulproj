@@ -16,6 +16,6 @@
   <ItemGroup>
     <PackageReference Include="ghul.runtime" Version="64.7.1" />
     <!-- The interactive session's logic, shared with the terminal REPL. -->
-    <PackageReference Include="ghul.repl" Version="13.9.1" />
+    <PackageReference Include="ghul.repl" Version="13.13.0" />
   </ItemGroup>
 </Project>
