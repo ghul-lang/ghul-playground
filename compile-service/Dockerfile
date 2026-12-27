@@ -34,8 +34,8 @@ WORKDIR /home/playground
 # owned by this user, before the volume does.
 RUN mkdir -p /home/playground/results /home/playground/cells
 
-ARG GHUL_COMPILER_VERSION=97.28.0
-ARG GHUL_RUNTIME_VERSION=64.7.1
+ARG GHUL_COMPILER_VERSION=97.29.2
+ARG GHUL_RUNTIME_VERSION=64.7.2
 ARG GHUL_RASTER_VERSION=1.5.0
 ARG GHUL_TESTING_VERSION=0.7.3
 ARG GHUL_NET_VERSION=0.4.2
@@ -96,7 +96,7 @@ RUN mkdir -p /home/playground/libraries/ghul-runtime /home/playground/libraries/
 # which writes the native views' optimised IR and assembly: a release pinned
 # here by hand, with nothing else checking it, and verified against the sha256
 # published beside it.
-ARG GHUL_LLVM_VERSION=1.28.1
+ARG GHUL_LLVM_VERSION=1.28.2
 ARG GHUL_LLVM_TRIPLE=x86_64-unknown-linux-musl
 
 RUN mkdir -p /tmp/ghul-llvm \
