@@ -16,7 +16,7 @@ ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     DOTNET_NOLOGO=1 \
     DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
 
-ARG GHUL_LANGUAGE_SERVER_VERSION=2.1.1
+ARG GHUL_LANGUAGE_SERVER_VERSION=2.1.2
 
 # Not published to npm; it ships as an asset on the extension's releases.
 # Downloaded with retries, then installed from the file, since npm fetching
@@ -36,10 +36,10 @@ WORKDIR /home/playground
 # and either service may be the first to mount it.
 RUN mkdir -p /home/playground/cells
 
-ARG GHUL_COMPILER_VERSION=97.26.0
-ARG GHUL_RUNTIME_VERSION=64.6.3
-ARG GHUL_RASTER_VERSION=1.3.0
-ARG GHUL_TESTING_VERSION=0.7.2
+ARG GHUL_COMPILER_VERSION=97.27.0
+ARG GHUL_RUNTIME_VERSION=64.7.1
+ARG GHUL_RASTER_VERSION=1.3.1
+ARG GHUL_TESTING_VERSION=0.7.3
 ARG GHUL_NET_VERSION=0.4.2
 ARG GHUL_GUI_VERSION=1.3.0
 ARG GHUL_XML_VERSION=0.1.2
