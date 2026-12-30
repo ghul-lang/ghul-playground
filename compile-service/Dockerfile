@@ -34,12 +34,12 @@ WORKDIR /home/playground
 # owned by this user, before the volume does.
 RUN mkdir -p /home/playground/results /home/playground/cells
 
-ARG GHUL_COMPILER_VERSION=97.29.10
-ARG GHUL_RUNTIME_VERSION=64.8.0
-ARG GHUL_RASTER_VERSION=2.0.1
-ARG GHUL_TESTING_VERSION=0.7.3
-ARG GHUL_NET_VERSION=0.4.2
-ARG GHUL_GUI_VERSION=1.6.0
+ARG GHUL_COMPILER_VERSION=98.0.0
+ARG GHUL_RUNTIME_VERSION=65.0.1
+ARG GHUL_RASTER_VERSION=2.1.0
+ARG GHUL_TESTING_VERSION=0.7.4
+ARG GHUL_NET_VERSION=0.6.0
+ARG GHUL_GUI_VERSION=3.1.0
 ARG GHUL_XML_VERSION=0.1.2
 
 RUN dotnet tool install --tool-path /home/playground/tools \
@@ -96,7 +96,7 @@ RUN mkdir -p /home/playground/libraries/ghul-runtime /home/playground/libraries/
 # which writes the native views' optimised IR and assembly: a release pinned
 # here by hand, with nothing else checking it, and verified against the sha256
 # published beside it.
-ARG GHUL_LLVM_VERSION=1.28.2
+ARG GHUL_LLVM_VERSION=1.28.4
 ARG GHUL_LLVM_TRIPLE=x86_64-unknown-linux-musl
 
 RUN mkdir -p /tmp/ghul-llvm \
