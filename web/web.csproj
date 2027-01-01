@@ -53,13 +53,13 @@
        load. Nothing in this project names it, so the reference exists only to
        put it in the published output. -->
   <ItemGroup>
-    <PackageReference Include="ghul.raster" Version="3.0.0" ExcludeAssets="build;buildTransitive" />
+    <PackageReference Include="ghul.raster" Version="3.0.1" ExcludeAssets="build;buildTransitive" />
   </ItemGroup>
 
   <!-- The test runner, which a program uses to find and run its tests. Here
        for the same reason as raster. -->
   <ItemGroup>
-    <PackageReference Include="ghul.testing" Version="0.7.5" ExcludeAssets="build;buildTransitive" />
+    <PackageReference Include="ghul.testing" Version="0.7.6" ExcludeAssets="build;buildTransitive" />
   </ItemGroup>
 
   <!-- The runner, in ghūl. Everything the host does beyond satisfying the
